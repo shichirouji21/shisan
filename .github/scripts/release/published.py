@@ -9,10 +9,11 @@
 MANIFEST is the checksum of SHA256SUMS that was kept before the release was published. Everything is measured
 against it, so files that merely agree with each other do not pass. `install` has no token and builds nothing.
 
-mise offers a release to a command that names no version only some time after its publication. While that is so,
-the route is "pending", with the time it ends, and the verdict is "incomplete", not "passed". --waive-age allows the
+mise offers a release to a command that names no version only some time after its publication. Until then it refuses
+the command or, when there is an older release, installs that one without a word. While that is so, the route is
+"pending", with the time it ends, and the verdict is "incomplete", not "passed". --waive-age allows the
 limit to be lifted for that one command, in a rehearsal repository only. The command runs as written first. Only when
-mise refuses it for the age of this release does it run once more without the limit, and the result says so."""
+it does not get this release for its age does it run once more without the limit, and the result says so."""
 
 import argparse
 import datetime
@@ -68,6 +69,15 @@ def too_young(status, output, repo, version, published_at, now):
     ends = published + datetime.timedelta(hours=int(said.group(2)))
     require(now < ends, "mise holds the release back although it is older than %s hours (published %s)" % (said.group(2), published_at))
     return ends
+
+
+def passed_over(selected, chosen, version, target, published_at, now):
+    """When the command without a version installed an older release because this one is still too young for the client:
+    the time when that ends. None when it is anything else, which is then judged like every installation."""
+    ends = instant(published_at) + datetime.timedelta(hours=pins.MISE_AGE_HOURS)
+    number = lambda v: tuple(map(int, v.split("."))) if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) else None
+    older = number(chosen) is not None and number(chosen) < number(version)
+    return ends if now < ends and older and selected == [package.asset_name("v" + chosen, target)] else None
 
 
 ROUTES = ("by hand", "mise, fixed version", "mise, no version")
@@ -280,19 +290,17 @@ class Install:
         require(wait <= LIMIT_WAIT, "GitHub limits questions without a login for another %d s" % wait)
         return max(wait, 1)
 
-    def installed_by_mise(self, home, name, output):
-        """What mise says that it selected and installed is compared with the trusted archive before any of it runs.
-        Returns the record of it."""
-        selected = sorted(set(re.findall(r"(?<![\w/.-])%s-v[\w.-]+\.tar\.gz(?![\w.-])" % PRODUCT, output)))
-        require(selected == [package.asset_name(self.tag, self.target)], "mise selected %s, not %s" % (", ".join(selected) or "no file that it names", package.asset_name(self.tag, self.target)))
+    def ask_mise(self, home, *question):
         env = {"HOME": home, "PATH": self.tools + ":/usr/bin:/bin", "NO_COLOR": "1"}
+        p = subprocess.run([os.path.join(self.tools, "mise"), *question], env=env, cwd=os.path.join(home, "here"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        said = p.stdout.decode("utf-8", "replace")
+        require(p.returncode == 0, "mise %s ended with status %d: %s%s" % (" ".join(question), p.returncode, said[-600:], p.stderr.decode("utf-8", "replace")[-600:]))
+        return said
 
-        def ask(*question):
-            p = subprocess.run([os.path.join(self.tools, "mise"), *question], env=env, cwd=os.path.join(home, "here"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            said = p.stdout.decode("utf-8", "replace")
-            require(p.returncode == 0, "mise %s ended with status %d: %s%s" % (" ".join(question), p.returncode, said[-600:], p.stderr.decode("utf-8", "replace")[-600:]))
-            return said
-        listed = ask("ls", "--json")
+    def chosen_by_mise(self, home, output):
+        """What mise says that it did: the files that it names, the release that it chose, and where that is installed."""
+        selected = sorted(set(re.findall(r"(?<![\w/.-])%s-v[\w.-]+\.tar\.gz(?![\w.-])" % PRODUCT, output)))
+        listed = self.ask_mise(home, "ls", "--json")
         try:
             (tool, versions), = json.loads(listed).items()
             one, = versions
@@ -300,12 +308,20 @@ class Install:
         except (ValueError, KeyError, TypeError, AttributeError):
             raise Refused("mise lists something else than one tool in one version: %r" % listed[-600:])
         require(tool.split("[")[0] == "github:" + self.repo, "mise installed %s" % tool)
-        require(version == self.version and there is True, "mise chose the release %s, not %s" % (version, self.version))
+        require(isinstance(version, str) and there is True, "mise chose the release %s and did not install it" % version)
+        return selected, version, place
+
+    def installed_by_mise(self, home, name, output):
+        """What mise says that it selected and installed is compared with the trusted archive before any of it runs.
+        Returns the record of it."""
+        selected, version, place = self.chosen_by_mise(home, output)
+        require(selected == [package.asset_name(self.tag, self.target)], "mise selected %s, not %s" % (", ".join(selected) or "no file that it names", package.asset_name(self.tag, self.target)))
+        require(version == self.version, "mise chose the release %s, not %s" % (version, self.version))
         installed = os.path.realpath(place)
         require(installed.startswith(os.path.realpath(home) + os.sep), "mise installed outside of its own directory: %s" % installed)
         self.compare(installed, name)
         found = self.installed(installed, selected[0])
-        which = ask("which", "shisan").strip()
+        which = self.ask_mise(home, "which", "shisan").strip()
         require(which and os.path.realpath(which) == os.path.join(installed, verify.PROGRAM), "mise finds shisan at %r" % which)
         self.works(which, home)
         self.try_out(installed, name)
@@ -322,12 +338,17 @@ class Install:
         command = self.one_command(documented.UNPINNED)
         require("@" not in command, "the README's command names a version: %s" % command)
         home, status, output = self.mise("mise unpinned", command, {})
-        ends = too_young(status, output, self.repo, self.version, self.release["published_at"], datetime.datetime.now(UTC))
-        if ends is None:
-            return {"state": "passed", "command": command, "installed": self.installed_by_mise(home, "mise unpinned", output)}
+        now, instead = datetime.datetime.now(UTC), {}
+        ends = too_young(status, output, self.repo, self.version, self.release["published_at"], now)
+        if status == 0:
+            selected, version, _place = self.chosen_by_mise(home, output)
+            ends = passed_over(selected, version, self.version, self.target, self.release["published_at"], now)
+            if ends is None:
+                return {"state": "passed", "command": command, "installed": self.installed_by_mise(home, "mise unpinned", output)}
+            instead = {"installed instead": version}
         until = ends.strftime("%Y-%m-%dT%H:%M:%SZ")
         if not waive:
-            return {"state": "pending", "command": command, "until": until, "then": "run this verification again after that time, without a waiver"}
+            return dict(instead, state="pending", command=command, until=until, then="run this verification again after that time, without a waiver")
         key, value = WAIVED.split("=")
         self.waived = True  # from here on, whatever comes of it
         home, status, output = self.mise("mise unpinned, NOT AS WRITTEN", command, {key: value})

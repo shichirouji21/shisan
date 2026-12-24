@@ -14,7 +14,7 @@ None of these states implies the next: the candidate has passed, the commit is o
 - **`main` at GitHub is exactly that commit.** The archives, receipts and reviews belong to its full number, so `main` has to reach it by a fast-forward. The three merge buttons of GitHub make another commit: do not use them for the last pull request before a release. `git push origin COMMIT:refs/heads/main` from a clone does it, if nobody has moved `main` since.
 - **The live check of the figures is done.** The release workflow shows that the program reaches its sources. Whether its figures are right is what the comparison in the [maintainer guide](maintainer.md#live-checks) shows. The person who releases is responsible for it, with a program built from this commit. Do it again if a provider or a protocol has changed since.
 
-You need `git`, `python3`, and `gh` signed in as someone who may write to the repository. The commands were tried with `gh` 2.108.0, in bash and zsh. Run them in one shell, in this order. Go on only when a command ends without an error and says what is described here.
+You need `git`, `python3`, and `gh` signed in as someone who may write to the repository. The commands were tried with `gh` 2.108.0, in bash and zsh. Run them in this order. Go on only when a command ends without an error and says what is described here.
 
 ## 1. Check the commit
 
@@ -35,7 +35,26 @@ git ls-remote --tags origin && gh release list -R "$REPO"
 
 Compare all 40 digits of the commit with the accepted one. The last line prints the existing tags and releases: `$TAG` must not be among them.
 
-`TOOLING` is the commit whose scripts and workflow run. It is the commit of the release, unless a defect in the scripts was corrected on `main` later.
+`TOOLING` is the commit whose scripts and workflow run. It is the commit of the release, unless `main` has moved later.
+
+Save these values. Each later step adds its own to the same file:
+
+```sh
+cat > "$WORK/values" << END
+REPO="$REPO"
+WORK="$WORK"
+COMMIT="$COMMIT"
+TOOLING="$TOOLING"
+VERSION="$VERSION"
+TAG="$TAG"
+END
+```
+
+You can go on in another shell after any step. Read the values there and go back to the clone. If you gave `WORK` another value, read the file in that directory:
+
+```sh
+. "$HOME/shisan-release/values" && cd "$WORK/source"
+```
 
 ## 2. Get the record of the tested candidate
 
@@ -46,13 +65,17 @@ ATTEMPT=$(gh run view "$CANDIDATE" -R "$REPO" --json attempt --jq .attempt)
 gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
 ```
 
-`collection.json` holds the receipts: the checksum of every file in each tested archive, and every check that ran. GitHub keeps it for 90 days. If it is gone, use the copy that was kept with the handoff. Or start a new candidate run, and when it has succeeded, run the commands above again:
+`collection.json` holds the receipts: the checksum of every file in each tested archive, and every check that ran. GitHub keeps it for 90 days. If it is gone:
 
-```sh
-gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING"
-```
+- *There is a copy, kept with the handoff.* Save it as `$WORK/candidate/collection.json`. Step 6 reads it there.
+- *There is none, and the tag does not exist yet.* Start a new candidate run, and when it has succeeded, run the commands above again:
 
-The run refuses to build when `main` is no longer the commit of the release. If nothing is tagged yet, start the release again with the new commit. If the tag exists, make [a new tested record](#a-new-tested-record) instead.
+  ```sh
+  gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING"
+  ```
+
+  The run refuses to build when `main` is no longer the commit of the release. Then start the release again with the new commit.
+- *There is none, and the tag exists.* Make [a new tested record](#a-new-tested-record).
 
 ## 3. Tag the commit
 
@@ -72,25 +95,25 @@ The last command asks GitHub and prints the commit again.
 The notes are the version's section of the changelog.
 
 ```sh
-awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > "$WORK/notes.md"
+git show "${COMMIT}:CHANGELOG.md" | awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' > "$WORK/notes.md"
 test -s "$WORK/notes.md" && cat "$WORK/notes.md"
 gh release create "$TAG" -R "$REPO" --draft --verify-tag --title "Shisan $VERSION" --notes-file "$WORK/notes.md"
 ```
 
-GitHub lists a new draft only after some seconds. This prints its number:
+GitHub lists a new draft only after some seconds. This prints its number and saves it:
 
 ```sh
-RELEASE=$(GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py draft --repo "$REPO" --tag "$TAG" --commit "$COMMIT") && echo "$RELEASE"
+RELEASE=$(GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py draft --repo "$REPO" --tag "$TAG" --commit "$COMMIT") && echo "RELEASE=$RELEASE" | tee -a "$WORK/values"
 ```
 
 ## 5. Build, check and attach
 
 ```sh
 ATTACH=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build-and-attach -f release_tag="$TAG" \
-  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" | grep -oE '[0-9]+$') && echo "$ATTACH"
+  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" | grep -oE '[0-9]+$') && echo "ATTACH=$ATTACH" | tee -a "$WORK/values"
 ```
 
-This starts the run and prints its number. If it prints none, look on the Actions page of the repository whether the run has started, and take the number at the end of its address. Do not take the newest run of a list: it may be another one. Then wait for it:
+This starts the run, prints its number and saves it. If it prints none, look on the Actions page of the repository whether the run has started. If it has, take the number at the end of its address, add the line `ATTACH=` with that number to the file `values`, and read the file again. Do not take the newest run of a list: it may be another one. Then wait for it:
 
 ```sh
 gh run watch "$ATTACH" -R "$REPO" --exit-status
@@ -98,15 +121,10 @@ gh run watch "$ATTACH" -R "$REPO" --exit-status
 
 The run finds the empty draft, builds the archives again from the tag, checks them like a candidate, puts them and `SHA256SUMS` into the draft, downloads them again and compares. It does not publish.
 
-Keep what you need to go on in another shell. To resume there, read the file `values` in the directory that `WORK` names, by default with `. "$HOME/shisan-release/values"`, and go to `"$WORK/source"`:
-
-```sh
-for name in REPO WORK COMMIT TOOLING VERSION TAG CANDIDATE RELEASE ATTACH; do eval "echo $name=\$$name"; done > "$WORK/values"
-```
-
 ## 6. Inspect the draft and keep the checksums
 
 ```sh
+for old in bundle attached; do [ ! -e "$WORK/$old" ] || mv -v "$WORK/$old" "$WORK/$old-until-$(date +%Y%m%d-%H%M%S)"; done
 ATTEMPT=$(gh run view "$ATTACH" -R "$REPO" --json attempt --jq .attempt)
 gh run download "$ATTACH" -R "$REPO" -n "release-bundle-$ATTEMPT" -D "$WORK/bundle"
 gh run download "$ATTACH" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/attached"
@@ -114,7 +132,7 @@ MANIFEST=$(shasum -a 256 < "$WORK/bundle/SHA256SUMS" | cut -d' ' -f1) && echo "$
 echo "MANIFEST=$MANIFEST" >> "$WORK/values"
 ```
 
-If you come here a second time, after another run of step 5, first rename `bundle` and `attached` in the directory `WORK`: `gh` does not overwrite what it downloaded before.
+The first line matters only when you come here again after another run of step 5: it moves away what was downloaded before.
 
 The bundle is the trusted copy: it comes from the run and not from the release. Its three archives and `SHA256SUMS` are what the release has to hold, and the checksum of `SHA256SUMS` is what the public files are measured by later. The run prints it in its summary as well. Keep the directory `$WORK` somewhere safe before you go on.
 
@@ -146,7 +164,7 @@ GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --re
 
 ```sh
 VERIFY=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=verify-published -f release_tag="$TAG" \
-  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" -f expected_manifest_sha256="$MANIFEST" | grep -oE '[0-9]+$') && echo "$VERIFY"
+  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" -f expected_manifest_sha256="$MANIFEST" | grep -oE '[0-9]+$') && echo "VERIFY=$VERIFY" | tee -a "$WORK/values"
 ```
 
 ```sh
@@ -158,24 +176,26 @@ On each system this downloads the release without credentials by the commands of
 The run also ends green when a command could not be tried as written, so read the verdict for each system in the summary of the run:
 
 - `PASSED`: every command ran as it is written.
-- `INCOMPLETE`: the mise command without a version is still held back, because the release is younger than 24 hours. The result names the time when that ends.
+- `INCOMPLETE`: the release is younger than 24 hours, so the mise command without a version does not get it yet. It finds nothing, or it installs the release before this one. The result names the time when that ends.
 - a failed job: see below.
 
 ## 9. A day later: the mise command without a version
 
-The person who released is responsible for this too. After the time that step 8 named, run step 8 again, with the same values. If `main` has moved since, [take its scripts](#when-a-step-fails) first. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
+The person who released is responsible for this too. After the time that step 8 named, run step 8 again, with the same values. If `main` has moved since, [take its scripts](#take-the-scripts-of-main) first. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
 
 ## When a step fails
 
 Read the log first, and write down what failed. A failed check is looked into and not run again until it passes.
 
+You can follow every rule here in a new shell: read the file `values` and go to the clone, as at the end of [step 1](#1-check-the-commit).
+
 **Before the tag (steps 1 and 2).** Nothing has happened. Correct the cause in a pull request, and start again with the new commit and another directory for `WORK`.
 
-**A push or a `gh` command ended without a clear answer.** It may have worked. Look before you repeat it: `git ls-remote --tags origin` for the tag, `gh release list` for the draft, the Actions page for a run.
+**A push or a `gh` command ended without a clear answer.** It may have worked. Look before you repeat it: `git ls-remote --tags origin` for the tag, `gh release list -R "$REPO"` for the draft, the Actions page for a run. Save the number of a run that you find there as step 5 says.
 
 **A run failed, and the log shows that a runner or a download host was the cause.** Run it again as a whole, once: `gh run rerun "$ATTACH" -R "$REPO"`, or with the number of the run that failed. Do not use `--failed`: the archives of a release come from one attempt, and the collection refuses anything else. If the same step fails again, stop and find out why.
 
-**The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
+**The live checks failed.** `live.json`, in the run's artifact `evidence-` of that system, says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
 
 **The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. If it was cancelled, ran out of time or lost its runner, the log may lack that. Wait until the run has ended, because until then it can still write. The first command below then shows the files. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, look at the release once more:
 
@@ -201,20 +221,13 @@ done
   done
   ```
 
-  If the tools differ, that explains it. Make [a new tested record](#a-new-tested-record), which tests the new program, and compare again with both records. The files can stay in the draft meanwhile. If the new record has yet another program, empty the draft and run step 5 again. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
-- *Only `licenses/sources/release-scripts.tar`.* The record is from before a change of the scripts. Make [a new tested record](#a-new-tested-record), and compare with that one alone.
+  If the tools differ, that explains it. Make [a new tested record](#a-new-tested-record), which tests the new program, and compare again. The files can stay in the draft meanwhile. If the new record has yet another program, empty the draft and run step 5 again. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
+- *Only `licenses/sources/release-scripts.tar`, or a receipt that does not show all checks.* The record is from before a change of the scripts. Make [a new tested record](#a-new-tested-record), and compare with that one alone.
 - *Another file.* An input changed that should be fixed by the commit. Find out which.
 
-**The workflow or its scripts have a defect, or `main` has moved for another reason.** Steps 5 and 8 run the scripts of `main` and refuse to start when `TOOLING` is another commit. Correct a defect on `main` with a reviewed pull request. If `main` has moved without you, read first what changed below `.github`. Then take the scripts of `main`:
+**The workflow or its scripts have a defect.** Correct it on `main` with a reviewed pull request, and [take the scripts of `main`](#take-the-scripts-of-main).
 
-```sh
-git fetch origin && git checkout --detach origin/main && TOOLING=$(git rev-parse HEAD) && echo "$TOOLING"
-```
-
-The tag and `COMMIT` stay: the source comes from the tag, the scripts from `main`.
-
-- *Before the publication* the candidate's record no longer counts, because every archive holds the scripts that made it. Make [a new tested record](#a-new-tested-record). Then go on with step 4 if there is no draft yet, otherwise with step 5 and an empty draft.
-- *After the publication* no archive is built any more. Go on with step 8.
+**A run refuses to start because it has the scripts of another commit.** `main` has moved. [Take its scripts](#take-the-scripts-of-main).
 
 **The tagged commit has a defect.** A tag is not moved. Leave the draft unpublished, and release the correction under the next version.
 
@@ -222,27 +235,42 @@ The tag and `COMMIT` stay: the source comes from the tag, the scripts from `main
 
 **Step 8 fails after the publication.** The published files stay as they are.
 
-- If the verification itself has a defect, correct it on `main`, take the scripts of `main` as above, and run step 8 again.
+- If the verification itself has a defect, correct it on `main`, [take the scripts of `main`](#take-the-scripts-of-main), and run step 8 again.
 - If an archive or a documented command does not work, say so at once in the release notes, the README and [Installation](installation.md): what does not work, on which system, and what to do instead. Correct it in the next version.
+
+### Take the scripts of main
+
+Steps 5 and 8 and a new tested record run the scripts of `main`, and `TOOLING` has to be its commit. If `main` has moved without you, read first what changed below `.github`. Then:
+
+```sh
+git fetch origin && git checkout --detach origin/main && TOOLING=$(git rev-parse HEAD) && echo "TOOLING=$TOOLING" | tee -a "$WORK/values"
+```
+
+The tag and `COMMIT` stay: the source comes from the tag, the scripts from `main`. How to go on depends on what exists:
+
+- *No tag yet.* Start the release again with the new commit and another directory for `WORK`.
+- *The tag, and nothing published.* The candidate's record no longer counts, because every archive holds the scripts that made it. Make [a new tested record](#a-new-tested-record). Then go on with step 4 if there is no draft yet, otherwise with step 5 and an empty draft.
+- *The release is published.* No archive is built any more. Go on with step 8.
 
 ### A new tested record
 
-This builds and checks the tag once more, with the scripts of `TOOLING`. It attaches nothing. The new run takes the place of the candidate, and the old record stays beside it:
+This builds and checks the tag once more, with the scripts of `TOOLING`. It attaches nothing. It needs the tag, and `TOOLING` has to be the commit of `main`: if `main` has moved, [take its scripts](#take-the-scripts-of-main) first.
 
 ```sh
-mv "$WORK/candidate" "$WORK/candidate-$CANDIDATE"
-CANDIDATE=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f release_tag="$TAG" \
-  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" | grep -oE '[0-9]+$') && echo "$CANDIDATE"
+AGAIN=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f release_tag="$TAG" \
+  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" | grep -oE '[0-9]+$') && echo "AGAIN=$AGAIN" | tee -a "$WORK/values"
 ```
 
 ```sh
-gh run watch "$CANDIDATE" -R "$REPO" --exit-status
+gh run watch "$AGAIN" -R "$REPO" --exit-status
 ```
 
+The new record takes the place of the candidate's. If there was one, it is moved aside, and the first line prints where:
+
 ```sh
-ATTEMPT=$(gh run view "$CANDIDATE" -R "$REPO" --json attempt --jq .attempt)
-gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
-for name in TOOLING CANDIDATE; do eval "echo $name=\$$name"; done >> "$WORK/values"
+[ ! -e "$WORK/candidate" ] || mv -v "$WORK/candidate" "$WORK/candidate-until-$(date +%Y%m%d-%H%M%S)"
+ATTEMPT=$(gh run view "$AGAIN" -R "$REPO" --json attempt --jq .attempt)
+gh run download "$AGAIN" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
 ```
 
 Step 6 now compares with this record. If the scripts have not changed, give it the old one as well, with a second `--tested`, to see any file that changed between the two. If they have changed, leave the old one out. Either way, keep it with the handoff as evidence of what was tested before.

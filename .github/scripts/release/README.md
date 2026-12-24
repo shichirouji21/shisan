@@ -99,7 +99,7 @@ After a publication `published.py` installs by the documented commands. It compa
 
 `github.py attach` writes each file once. When an error ends it, it says which writes it began, and then what the draft holds. A signal that reaches the process does the same. A job that is cancelled, runs out of time or loses its runner may say nothing, because GitHub signals the shell of the step and not the Python program below it. Until such a job has ended, it can also go on writing. [The release procedure](../../../docs/releasing.md#when-a-step-fails) has the command that shows the draft.
 
-`selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker, mise and the program where they use them. It runs first in every run.
+`selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker, mise and the program where they use them. One of the tests walks [the release procedure](../../../docs/releasing.md) with the commands of that page, each in a new shell, through the ordinary way and through every way on after a failure. It runs first in every run.
 
 ## Files
 

@@ -1,6 +1,7 @@
 """Nothing that was not compared is unpacked or run. The program here leaves a mark when it runs."""
 
 import argparse
+import datetime
 import json
 import os
 import shutil
@@ -255,17 +256,56 @@ class Mise(Case):
         route = self.unpinned((0, ""))
         self.assertEqual((route["state"], route["installed"]["selected"]), ("passed", self.name))
 
-    def test_an_older_release_that_mise_installs_instead_is_a_failure(self):
-        # It offers what is old enough, without a word about the newer one. An hour after the publication this is no refusal.
-        self.says(version="0.9.0")
-        for waive in (False, True):
-            self.refused("mise chose the release 0.9.0, not 1.0.0", lambda: self.unpinned((0, ""), waive=waive))
-        self.refused("mise chose the release 0.9.0, not 1.0.0", lambda: self.unpinned((1, HELD), (0, ""), waive=True))
-        self.refused("mise holds back 0.9.0", lambda: self.unpinned((1, HELD.replace("being 1.0.0", "being 0.9.0"))))
+    def of(self, version, target=None):
+        """What mise says when it has installed the file of that release."""
+        return self.words(package.asset_name("v" + version, target or host_target()))
 
-    def test_a_newer_release_is_a_failure_for_a_correction_of_an_older_one(self):
-        self.says(version="2.0.0")
-        self.refused("mise chose the release 2.0.0, not 1.0.0", lambda: self.unpinned((0, "")))
+    def test_inside_the_limit_an_older_release_that_mise_installs_instead_is_pending(self):
+        """So it is from the second release on: mise installs what is old enough, with status 0 and without a word about
+        the newer one. None of that older release runs here."""
+        for older in ("0.9.0", "0.10.12"):
+            with self.subTest(older):
+                self.says(version=older)
+                route = self.unpinned((0, self.of(older)))
+                ends = published.instant(self.install.release["published_at"]) + datetime.timedelta(hours=24)
+                self.assertEqual((route["state"], route["until"], route["installed instead"]), ("pending", ends.strftime("%Y-%m-%dT%H:%M:%SZ"), older))
+                self.assertEqual(self.ran(), [])
+
+    def test_with_the_waiver_the_command_then_runs_once_more(self):
+        answers = iter([(self.home, 0, self.of("0.9.0")), (self.home, 0, self.words())])
+
+        def mise(_name, _command, env):
+            self.says(version="1.0.0" if env else "0.9.0")
+            asked.append(env)
+            return next(answers)
+        asked, self.install.release = [], {"published_at": self.lately()}
+        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/rehearsal"), mock.patch.object(self.install, "mise", mise):
+            route = self.install.unpinned(True)
+        self.assertEqual((route["state"], asked), ("passed, not as written", [{}, {"MISE_MINIMUM_RELEASE_AGE": "0s"}]))
+
+    def test_outside_the_limit_an_older_release_is_a_failure(self):
+        self.says(version="0.9.0")
+        for hours in (24, 25, 24 * 365):
+            with self.subTest(hours), mock.patch.object(self, "lately", lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600 * hours))):
+                self.refused("mise selected %s, not %s" % (package.asset_name("v0.9.0", host_target()), self.name), lambda: self.unpinned((0, self.of("0.9.0"))))
+
+    def test_inside_the_limit_nothing_but_a_whole_older_release_is_pending(self):
+        other = next(t for t in TARGETS if t != host_target())
+        for version, output, says in (("2.0.0", self.of("2.0.0"), "mise selected "), ("1.0.1", self.of("1.0.1"), "mise selected "), ("0.9.0", self.of("0.9.0", other), "mise selected "), ("0.9.0", self.of("0.8.0"), "mise selected "),
+                                      ("0.9.0", self.words(), "mise chose the release 0.9.0, not 1.0.0"), ("0.9.0", self.of("0.9.0") + self.words(), "mise selected "), ("0.9.0", "mise installed 1 tool\n", "mise selected no file"),
+                                      ("1.0.0", self.of("0.9.0"), "mise selected "), ("0.9.0-rc1", self.of("0.9.0-rc1"), "mise selected ")):
+            with self.subTest(version=version, output=output[-120:]):
+                self.says(version=version)
+                for waive in (False, True):
+                    self.refused(says, lambda: self.unpinned((0, output), waive=waive))
+        self.says(version="0.9.0", tool="github:o/other")
+        self.refused("mise installed github:o/other", lambda: self.unpinned((0, self.of("0.9.0"))))
+
+    def test_the_command_with_a_version_or_without_the_limit_never_gets_an_older_release(self):
+        self.says(version="0.9.0")
+        self.refused("mise selected ", lambda: self.go(output=self.of("0.9.0")))
+        self.refused("mise selected ", lambda: self.unpinned((1, HELD), (0, self.of("0.9.0")), waive=True))
+        self.refused("mise holds back 0.9.0", lambda: self.unpinned((1, HELD.replace("being 1.0.0", "being 0.9.0"))))
 
     def test_nothing_is_compared_with_nothing(self):
         self.install.trusted = None
@@ -405,6 +445,12 @@ class Waiver(unittest.TestCase):
                 self.assertIsNone(refused)
                 self.assertEqual((settings, made["routes"]["mise, no version"]["state"], made["verdict"]), (used, state, verdict))
                 self.assertEqual(made["settings"], published.WAIVED + " for one command: " + state if self.LIFTED in used else self.NONE)
+
+    def test_an_older_release_inside_the_limit_leaves_the_verdict_incomplete(self):
+        self.case.says(version="0.9.0")
+        made, refused, settings = self.run_with((0, self.case.of("0.9.0")))
+        self.assertIsNone(refused)
+        self.assertEqual((self.states(made), made["verdict"], made["settings"], settings), (["passed", "passed", "pending"], "incomplete", self.NONE, [{}]))
 
     def test_a_failure_says_whether_the_setting_was_used(self):
         self.case.says(version="0.9.0")

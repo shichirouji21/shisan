@@ -83,6 +83,8 @@ def hackage_urls(name, version, revision):
 
 # The client that the verification of a published release installs with. Not shipped.
 MISE_VERSION = "2026.12.16"
+# How old a release has to be before a command without a version gets it. mise names it only when it refuses ("24h").
+MISE_AGE_HOURS = 24
 _MISE = "https://github.com/jdx/mise/releases/download/v2026.12.16/mise-v2026.12.16-"
 MISE = {
     "macos-arm64": (_MISE + "macos-arm64", "a1dfc4c8035be4b7d49f7c059cc5a665c218076b190fd05bec1965667d598eea"),
