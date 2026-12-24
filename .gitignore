@@ -2,3 +2,4 @@
 /result
 /result-*
 .ghc.environment.*
+__pycache__/

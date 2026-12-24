@@ -1,9 +1,14 @@
 import glob
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
-from common import read_text
+import package
+from common import Refused, read_text, write_text
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../.."))
 PAGES = [os.path.join(ROOT, "README.md"), os.path.join(ROOT, "CHANGELOG.md"), os.path.join(ROOT, ".github/scripts/release/README.md")] + sorted(glob.glob(os.path.join(ROOT, "docs/**/*.md"), recursive=True))
@@ -75,6 +80,30 @@ class Documents(unittest.TestCase):
         page = PAGES[0]
         self.assertEqual(broken(page, "[a](docs/none.md) [b](docs/installation.md#none) [c](#none) [d](docs/installation.md#systems) [e](https://x/y)"), ["docs/none.md", "docs/installation.md#none", "#none"])
         self.assertEqual(unpasteable('```sh\ngit push origin "$C:refs/heads/main"\nA=   # fill in\nB=1\ngit push "${C}:refs"\n```\n'), ["$C:r", "A=   # fill in"])
+
+
+class Clean(unittest.TestCase):
+    def test_the_documented_commands_leave_a_checkout_that_they_accept(self):
+        """The guides call the scripts with a plain python3, which writes __pycache__ beside them. package.py and check.py
+        refuse a checkout with files that git does not know."""
+        with tempfile.TemporaryDirectory() as d:
+            scripts = ".github/scripts/release"
+            os.makedirs(os.path.join(d, scripts))
+            shutil.copy(os.path.join(ROOT, ".gitignore"), d)
+            for name in os.listdir(os.path.join(ROOT, scripts)):
+                if name.endswith((".py", ".tsv", ".json")):
+                    shutil.copy(os.path.join(ROOT, scripts, name), os.path.join(d, scripts))
+            git = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.name=x", "-c", "user.email=x@example.invalid", "-c", "commit.gpgsign=false", *a], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout.decode().strip()
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "x")
+            plain = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+            subprocess.run([sys.executable, os.path.join(d, scripts, "package.py"), "--help"], env=plain, stdout=subprocess.PIPE, check=True)
+            self.assertTrue(os.listdir(os.path.join(d, scripts, "__pycache__")), "python3 wrote nothing, so this shows nothing")
+            package.check_source(d, git("rev-parse", "HEAD"))
+            write_text(os.path.join(d, scripts, "more.py"), "")
+            with self.assertRaises(Refused):
+                package.check_source(d, git("rev-parse", "HEAD"))
 
 
 if __name__ == "__main__":
