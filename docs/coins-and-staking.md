@@ -38,7 +38,7 @@ To check that your stake is in this pool, open your staking transaction in a blo
 - The part still waiting is counted at the most it can pay, marked `‡`. It can turn out lower if the pool makes a loss.
 - The search covers the newest 20,000 tickets, more than a year at the recent rate. If one of yours is older, the row is partial. Claiming an old ticket that is ready completes the row.
 - A search through the whole depth takes 21 requests and about ten seconds, and an old unclaimed ticket causes one on every run.
-- The queue belongs to the Kiln pool. If you also left another Kiln product that uses the same pool, those tickets are counted as well. The ether is yours either way.
+- The queue belongs to the Kiln pool. If you also left another Kiln product that uses the same pool, those tickets are counted as well, since their ether is yours too.
 
 A remainder of up to 1,000 wei, as a full exit usually leaves behind, is counted but not treated as a stake.
 
@@ -56,7 +56,7 @@ address = "4Ss5JMkXAD9Z7cktFEdrqeMuT6jGMF1pVozTyPHZ6zT4"
 staking_address = ["4WnNSfDXkWSnFi1PgXxn8X8fhFwU2Jhe4Df82mL9rKmm"]
 ```
 
-Then exactly these are read, and nothing looks for others. Each must have your wallet as its withdraw authority; otherwise the staked part is unavailable. A note on every run says so, and the total still counts as complete.
+Each named account must have your wallet as its withdraw authority; otherwise the staked part is unavailable. Shisan then reads exactly these accounts and does not look for others. A note says so on every run, and the total still counts as complete.
 
 **Not counted:** accounts for which your wallet is only the stake authority, and stake-pool or liquid-staking tokens.
 

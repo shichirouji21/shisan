@@ -15,7 +15,7 @@ Shisan (資産, "assets") is a read-only command-line program for people who kee
 
 - **One command, one table.** `shisan` fetches holdings and prices and prints the total in US dollars or another currency.
 - **Staking included.** Bitcoin, Ethereum, Solana, Cardano, Polkadot, Cosmos Hub and Algorand are read from the chain, with stake and rewards that are not yet withdrawn. Any other coin can be entered by hand.
-- **Honest about gaps.** A figure that could not be read is shown as unavailable, never as zero, and the total is marked INCOMPLETE.
+- **Gaps are shown.** A figure that could not be read is shown as unavailable, never as zero, and the total is marked INCOMPLETE.
 - **No accounts, no API keys.** All sources are public. Nothing is signed, sent to a chain or stored.
 - **Exact arithmetic.** Amounts, prices and values are never rounded before they are printed.
 
@@ -119,8 +119,8 @@ Before you rely on the figures:
 
 - **One address for each coin.** Bitcoin wallets in particular use many addresses. Shisan cannot see the others.
 - **`staked_principal` is your own figure.** Ethereum and Solana keep no record of rewards, so shisan subtracts what you say you staked. If that is wrong, the reward is wrong.
-- **INCOMPLETE means what it says.** Something could not be read, and the lines below the table say what. The exit status is then 3.
-- **Never enter a private key or a seed phrase.** Shisan does not need one and has no place for it.
+- **A total marked INCOMPLETE leaves something out.** The lines below the table say what could not be read. The exit status is then 3.
+- **Never enter a private key or a seed phrase.** Shisan has no use for either.
 
 Prices come from CoinPaprika's free plan, which is for personal use only.
 

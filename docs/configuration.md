@@ -40,7 +40,7 @@ Only mainnet addresses are accepted. Where the format has a checksum, it is veri
 |---|---|
 | BTC | `1...`, `3...`, `bc1...`; no extended public keys |
 | ETH | `0x` and 40 hexadecimal digits; in mixed case the checksum must be right |
-| SOL | the wallet address, not a stake account or token account |
+| SOL | base58 of 32 bytes; use the wallet's address, since the address of a stake or token account is only noticed when it is read |
 | ADA | `addr1...` or `stake1...`; no Byron and no pointer addresses |
 | DOT | the Polkadot format, starting with `1` |
 | ATOM | `cosmos1...`, not a validator address |

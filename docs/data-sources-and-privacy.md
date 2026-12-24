@@ -45,11 +45,11 @@ Shisan cannot tell when a source serves an old state of its chain or a new times
 
 ## Privacy
 
-**What the sources learn.** A block explorer in the browser would learn the same: your IP address and the address you ask about. PublicNode serves two coins and can connect the two addresses. CoinPaprika sees which coins you hold, not how much. The requests carry the name and version of shisan and nothing else about you.
+**What the sources learn.** Each learns your IP address and the address you ask about, as a block explorer in the browser would. PublicNode serves two coins and can connect the two addresses. CoinPaprika sees which coins you hold, not how much. The requests carry the name and version of shisan and nothing else about you.
 
-**What shisan keeps.** Nothing. It writes no file, no log and no cache.
+**What shisan keeps.** It writes no file, no log and no cache.
 
-**What it prints.** Your amounts and values, but never an address. Error messages name the coin, the source and the kind of failure. They contain neither your addresses nor text from a source, so you can share an error message. Look at the table before you share that: it shows what you own.
+**What it prints.** Your amounts and values, but never an address. Error messages name the coin, the source and the kind of failure. They contain neither your addresses nor text from a source, so you can share an error message. The table itself shows what you own.
 
 **Keys.** Shisan asks for no private key and no seed phrase, connects to no wallet, and can neither sign nor send a transaction.
 

@@ -16,7 +16,7 @@ shisan --help
 | `--version` | print the version |
 | `--help`, `-h` | print a short help |
 
-`--currency` offers the currencies of the European Central Bank's reference rates. A wrong code prints the list.
+`--currency` offers the currencies of the European Central Bank's reference rates. A code that is not among them prints the list.
 
 ## Reading the table
 
@@ -47,11 +47,11 @@ Below the table, a line that starts with `!` names a gap in the total. A line th
 
 ## Incomplete totals
 
-If a figure that the total depends on is unknown, the total is marked `INCOMPLETE`. It then adds up only what is known, including the known part of a `partial` row. The real total can be higher; if a stake has lost value unnoticed, it can also be lower.
+If a figure that the total depends on is unknown, the total is marked `INCOMPLETE`. It then adds up only what is known, including the known part of a `partial` row. The real total is usually higher.
 
 The portfolio depends on every amount, every price and the exchange rate. The rewards view depends on every reward in it, its price and the exchange rate.
 
-That makes one case look odd at first. An Ethereum or Solana stake without `staked_principal` has a known amount and an unknown reward. The portfolio is complete and exits with 0, although one reward cell says `unavailable`. `shisan --rewards` with the same file is INCOMPLETE and exits with 3. Set `staked_principal` to fill the cell.
+An Ethereum or Solana stake without `staked_principal` has a known amount and an unknown reward. The portfolio is then complete and exits with 0, although the reward cell says `unavailable`. `shisan --rewards` with the same file is INCOMPLETE and exits with 3. Set `staked_principal` to fill the cell.
 
 ## Exit status
 
@@ -77,6 +77,6 @@ If the table is wider than the terminal, each coin gets a block of its own inste
 
 ## How long a run takes
 
-Usually one to ten seconds. Fetching stops after 30 seconds, whatever happens; starting and printing add about a tenth of a second. What has not arrived by then is unavailable.
+Usually one to ten seconds. Fetching stops after 30 seconds at the latest; starting and printing add about a tenth of a second. What has not arrived by then is unavailable.
 
-One request may take 14 seconds. If it times out or the connection breaks, it is tried once more. An answer is never asked for again, not even an error.
+One request may take 14 seconds. If it times out or the connection breaks, it is tried once more. An answer is not asked for again, even if it is an error.

@@ -17,7 +17,7 @@ The program observes, decides and prints, in that order.
 | Output | `Render`, `Decimal` |
 | Formats and hashes | `Base58`, `Bech32`, `Bytes`, `Abi`, `XxHash` |
 
-A few rules hold it together:
+The code follows these rules:
 
 - An adapter gets the function that performs a request as an argument and works in any monad. It can do nothing but ask, and the tests run it on constructed answers.
 - An adapter returns parts that do not overlap. A part it could not establish is `Missing`, with a reason. There are no default values in the decoders.
