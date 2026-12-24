@@ -20,7 +20,8 @@ UNPINNED = ("README.md", "### Imperative (mise)")
 def may_waive(repository):
     """Whether mise's age limit may be lifted there: in a scratch repository, which has "rehearsal" in its name. Never in
     the real one, however it is spelled; GitHub does not tell upper from lower case."""
-    return repository.strip().casefold() != REPOSITORY.casefold() and "rehearsal" in repository.casefold().split("/")[-1]
+    form = re.fullmatch(r"[A-Za-z0-9-]+/([A-Za-z0-9._-]+)", repository)
+    return bool(form) and repository.casefold() != REPOSITORY.casefold() and "rehearsal" in form.group(1).casefold()
 
 
 def commands(text, heading):

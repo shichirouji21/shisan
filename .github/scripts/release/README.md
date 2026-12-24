@@ -72,8 +72,12 @@ The live checks make four runs with the untouched `config.example.toml` or one c
 
 No program and no record of a build may name a place of the machine that built it. Two searches look for that:
 
-1. `ROOTS` in `verify.py` lists where the builds run and keep their tools: the build's own directory, homes, temporary directories, compilers, package managers and the directories of hosted runners. None of them may occur, whatever stands before it: a flag, a colon, an address. The search has no exceptions. The build's own directory therefore has a name that occurs in nothing else. Every build records the directories that it really used, and the check ends if `ROOTS` would miss one of them.
+1. `ROOTS` in `verify.py` lists where the builds run and keep their tools: the build's own directory, homes, temporary directories, compilers, package managers and the directories of hosted runners. None of these roots may occur, whatever stands before it: a flag, a colon, an address. The search has no exceptions. The build's own directory therefore has a name that occurs in nothing else.
 2. Every absolute path of two parts or more has to be one of `KNOWN`, the paths that were read in the programs of all three targets. This finds places that nobody thought of. It does not see a path that is glued to a letter or to another path, or one whose first part is a single letter.
+
+Two things hold the list of roots. Every build records the places that it really used, by name, each with what it links to: its own directories, the compiler and the SDK, and the side that started it. The check ends when a kind of place is missing from that record (`RECORDED`) or when the search would miss a place, and the receipt names the places that were held against it. And the controls plant paths from a list of real places that is written down apart from the roots, `BUILT_AT` in `controls.py`.
+
+Not searched for are the directories in `EVERYWHERE`: `/bin`, `/sbin`, `/usr/sbin`, `/usr/lib`, and `/tmp`, `/private/tmp` and `/var/tmp` by themselves. Every machine of a system has them, so they say nothing about the one that built. A file below `/tmp` is found.
 
 The other files of an archive follow from their sources alone. Every check makes them again and compares, and the collection does so on another machine.
 
@@ -91,7 +95,9 @@ The receipt of an archive has its checksum, that of every file in it, the commit
 
 `compare.py` compares a release with the runs that were tested before, file by file. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release.
 
-After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything. The record, `public.json`, has an entry for each way of installing, also for one that failed: what mise or the guide selected, which system and CPU the installed program is for, and its checksum.
+After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything. The record, `public.json`, has an entry for each way of installing, also for one that failed: what mise or the guide selected, which system and CPU the installed program is for, and its checksum. A route passes only when these are those of the archive. One that could not be tried says why. No file is left out of the comparison: mise keeps its own note beside the directory of a version, not in it.
+
+`github.py attach` writes each file once. However it ends after the first write, it says which writes it began and what the draft holds then. Only a process that is killed outright, or a runner that is lost, says nothing.
 
 `selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker, mise and the program where they use them. It runs first in every run.
 

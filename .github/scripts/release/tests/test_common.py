@@ -1,6 +1,9 @@
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.parse
@@ -160,6 +163,31 @@ esac
             self.assertEqual(found[pins.GMP_SOURCE], pins.GMP_URLS)
             self.assertEqual({urllib.parse.urlsplit(u).hostname for path, urls in found.items() for u in urls if path != pins.GMP_SOURCE}, {"downloads.haskell.org", "hackage.haskell.org"})
             self.assertEqual({len(urls) for path, urls in found.items() if path != pins.GMP_SOURCE}, {1})
+
+
+class Driver(unittest.TestCase):
+    """selftest.py itself, on a directory of tests of its own."""
+
+    def run_on(self, **files):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(os.path.join(os.path.dirname(os.path.abspath(common.__file__)), "selftest.py"), d)
+            os.mkdir(os.path.join(d, "tests"))
+            for name, text in files.items():
+                with open(os.path.join(d, "tests", name + ".py"), "w", encoding="utf-8") as f:
+                    f.write("import unittest\nclass T(unittest.TestCase):\n" + text)
+            p = subprocess.run([sys.executable, "-B", os.path.join(d, "selftest.py")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            return p.returncode, p.stdout.decode()
+
+    def test_only_tests_that_all_ran_and_passed_are_good(self):
+        good = "    def test_a(self): pass\n"
+        self.assertEqual(self.run_on(test_a=good)[0], 0)
+        for bad, says in ((good + good, "there twice, so one of them never runs: T.test_a"), ("    def test_a(self): self.fail()\n", "1 failures"), ("    def test_a(self): self.skipTest('x')\n", "1 skipped"), ("    pass\n", "NOT GOOD"),
+                          ("    def test_a(self): __import__('os')._exit(0)\n", "NOT GOOD")):
+            with self.subTest(says):
+                status, text = self.run_on(test_a=good, test_b=bad)
+                self.assertNotEqual(status, 0)
+                self.assertIn(says, text)
+        self.assertNotEqual(self.run_on()[0], 0)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 
 import archive
 import build
@@ -228,6 +227,13 @@ def assemble(tree, target, tag, state, checkout, source_sha, tooling_sha, downlo
         "program_sha256": sha256_file(os.path.join(tree, "bin/shisan"))})
 
 
+def places_here(checkout, downloads, base, dist):
+    """The places of this side of a build: where it was started, and what a hosted runner says of itself."""
+    found = {"host checkout": checkout, "host scripts": HERE, "host downloads": downloads, "host build": base, "host archives": dist}
+    found.update({"runner " + name: os.environ[name] for name in build.RUNNER if os.environ.get(name)})
+    return dict({name: build.place(path) for name, path in found.items()}, **{"host " + name: both for name, both in build.starter().items()})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("source", "source-sha", "tooling-sha", "tag", "downloads", "build", "dist"):
@@ -255,8 +261,7 @@ def main():
             shutil.copy(os.path.join(downloads, "acquisitions.jsonl"), out)
         # The places of this side of the build as well: on Linux the container does not know them.
         built = json.loads(read_text(os.path.join(out, "build-info.json")))
-        here = build.places_of(checkout, downloads, base, os.path.abspath(a.dist), HERE, tempfile.gettempdir(), *(os.environ.get(n) for n in ("HOME", "TMPDIR", "RUNNER_TEMP", "RUNNER_TOOL_CACHE", "GITHUB_WORKSPACE")))
-        write_json(os.path.join(out, "build-info.json"), dict(built, places=sorted(set(built["places"]) | set(here))))
+        write_json(os.path.join(out, "build-info.json"), dict(built, places=dict(built["places"], **places_here(checkout, downloads, base, os.path.abspath(a.dist)))))
         assemble(tree, target, a.tag, a.state, checkout, a.source_sha, a.tooling_sha, downloads, out, source)
         check_source(checkout, a.source_sha)
         os.makedirs(a.dist, exist_ok=True)

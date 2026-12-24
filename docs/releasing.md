@@ -10,6 +10,7 @@ Each of these is a state of its own, and none implies the next: the candidate ha
 
 - **The version is declared.** `shisan.cabal` is its only home in the code. The badge in the README, the heading in `CHANGELOG.md`, the commands in [Installation](installation.md) and three tests repeat it. The release workflow compares them before it builds anything.
 - **The pull request is accepted, and its release run is green.** The run built and checked the archives from the head commit of the pull request, without a tag.
+- **Its tests are those of the Nix build.** The run shows that all three systems ran the same tests. It does not show that none is missing. The person who prepares the release therefore compares the names of the tests with those of the Nix build, once, at the commit of that run. The names are in `tests.txt` in the run's artifact `evidence-macos-arm64-1`, where the last number is the attempt, and the command is in [the packaging notes](../.github/scripts/release/README.md#the-test-suite). It prints nothing when they are the same.
 - **`main` at GitHub is exactly that commit.** The archives, receipts and reviews belong to its full number. So `main` has to reach it by a fast-forward. The three merge buttons of GitHub make another commit: do not use them for the last pull request before a release. `git push origin COMMIT:refs/heads/main` from a clone does it, if nobody has moved `main` since.
 - **The live check of the figures is done.** The release workflow shows that the program reaches its sources. That its figures are right is the comparison in the [maintainer guide](maintainer.md#live-checks). The person who releases owes it, with a program built from this commit. Do it again if a provider or a protocol has changed since.
 
@@ -168,7 +169,7 @@ Read the log first, and write down what failed. A failed check is looked into an
 
 **The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
 
-**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, empty the draft and run step 5 again:
+**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. If it was cancelled or its runner was lost, the log may lack that; the first command below shows it. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, empty the draft and run step 5 again:
 
 ```sh
 gh release view "$TAG" -R "$REPO" --json isDraft,assets --jq '.isDraft, (.assets[] | "\(.digest) \(.name)")'

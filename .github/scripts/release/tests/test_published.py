@@ -53,21 +53,30 @@ class Age(unittest.TestCase):
 
 
 class Verdict(unittest.TestCase):
-    def of(self, hand="passed", pinned="passed", unpinned="passed"):
-        shown = {"installed": {"selected": "x", "for": "x", "program": "x"}}
-        return published.verdict({"by hand": dict(shown, state=hand), "mise, fixed version": dict(shown, state=pinned), "mise, no version": dict(shown, state=unpinned)})
+    WANTED = {"selected": "shisan-v1.0.0-linux-x64.tar.gz", "for": "linux-x64", "program": "1" * 64}
 
-    def test_a_pass_shows_what_was_installed(self):
-        good = {"state": "passed", "installed": {"selected": "x", "for": "x", "program": "x"}}
-        routes = {"by hand": good, "mise, fixed version": good, "mise, no version": good}
-        self.assertEqual(published.verdict(routes), "passed")
+    def of(self, hand="passed", pinned="passed", unpinned="passed"):
+        return published.verdict({name: {"state": state, "installed": self.WANTED} for name, state in zip(published.ROUTES, (hand, pinned, unpinned))}, self.WANTED)
+
+    def test_a_pass_shows_that_the_program_of_the_archive_was_installed(self):
+        good = {"state": "passed", "installed": self.WANTED}
+        routes = {name: good for name in published.ROUTES}
+        self.assertEqual(published.verdict(routes, dict(self.WANTED)), "passed")
+        other = [dict(self.WANTED, **{key: value}) for key, value in (("selected", "shisan-v9.9.9-windows-x64.tar.gz"), ("for", "linux-arm64"), ("program", "2" * 64), ("program", None), ("more", 1))]
         for name in routes:
-            for bad in ({"state": "passed"}, dict(good, installed=None), dict(good, installed={"selected": "x"})):
-                with self.subTest(name=name, bad=bad), self.assertRaises(Refused) as e:
-                    published.verdict(dict(routes, **{name: bad}))
-                self.assertIn("nothing shows what was installed: " + name, str(e.exception))
-        pending = {"state": "pending"}
-        self.assertEqual(published.verdict(dict(routes, **{"mise, no version": pending})), "incomplete")
+            for state in ("passed", "passed, not as written"):
+                for shown in [None, {}, "x", list(self.WANTED), {"selected": None, "for": "", "program": 0}, {"selected": self.WANTED["selected"]}] + other:
+                    with self.subTest(name=name, state=state, shown=shown), self.assertRaises(Refused) as e:
+                        published.verdict(dict(routes, **{name: {"state": state, "installed": shown}}), self.WANTED)
+                    self.assertIn("nothing shows that the program of the archive was installed: " + name, str(e.exception))
+            with self.subTest(name), self.assertRaises(Refused):
+                published.verdict(dict(routes, **{name: {"state": "passed"}}), self.WANTED)
+        self.assertEqual(published.verdict(dict(routes, **{"mise, no version": {"state": "pending"}}), self.WANTED), "incomplete")
+
+    def test_without_a_trusted_archive_nothing_passes(self):
+        for nothing in (None, {}):
+            with self.subTest(nothing), self.assertRaises(Refused):
+                published.verdict({name: {"state": "passed", "installed": nothing} for name in published.ROUTES}, nothing)
 
     def test_only_three_passes_are_a_pass(self):
         self.assertEqual(self.of(), "passed")
@@ -75,11 +84,11 @@ class Verdict(unittest.TestCase):
         self.assertEqual(self.of(unpinned="passed, not as written"), "incomplete")
 
     def test_nothing_else_can_be_pending_or_missing(self):
-        for states in (dict(hand="pending"), dict(pinned="pending"), dict(pinned="passed, not as written"), dict(unpinned="failed"), dict(unpinned="")):
+        for states in (dict(hand="pending"), dict(pinned="pending"), dict(pinned="passed, not as written"), dict(unpinned="failed"), dict(unpinned="not run"), dict(unpinned=""), dict(unpinned="passed by")):
             with self.subTest(states), self.assertRaises(Refused):
                 self.of(**states)
         with self.assertRaises(Refused):
-            published.verdict({"by hand": {"state": "passed"}, "mise, fixed version": {"state": "passed"}})
+            published.verdict({name: {"state": "passed", "installed": self.WANTED} for name in published.ROUTES[:2]}, self.WANTED)
 
 
 class Look(unittest.TestCase):

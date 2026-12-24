@@ -27,7 +27,8 @@ LIVE = {"runs": list(live.RUNS), "hosts": {h: live.FIGURE for h in live.HOSTS}}
 def checks(target):
     """Everything that belongs to a target, as check.py lists it."""
     place = {"commands": list(runtime.COMMANDS), "trust": list(runtime.TRUST), "suite": SUITE[:7], "stand-in": list(runtime.STAND_IN)}
-    return copy.deepcopy({"files": "passed", "controls": controls.names(target), "suite": SUITE, "relinked": list(runtime.RELINKED), "live": LIVE,
+    places = sorted(verify.RECORDED["all"] | verify.RECORDED[target.split("-")[0]] | {"runner RUNNER_TEMP"})
+    return copy.deepcopy({"files": "passed", "places": places, "controls": controls.names(target), "suite": SUITE, "relinked": list(runtime.RELINKED), "live": LIVE,
                           "runtime": {name: place for name, _image in runtime.places(target)}})
 
 
@@ -154,6 +155,9 @@ class Collect(unittest.TestCase):
         ran = lambda change: lambda r: change(r["checks"]["runtime"])
         self.refuses_each("linux-arm64", "does not show all checks", {
             "none": lambda r: r.pop("checks"), "numbers in the place of names": c(lambda k: k.update(controls=92, suite=275, relinked=True)), "the files not checked": c(lambda k: k.update(files="skipped")),
+            "no places": c(lambda k: k.pop("places")), "places that are a number": c(lambda k: k.update(places=22)), "no compiler among the places": c(lambda k: k["places"].remove("compiler gcc")),
+            "the places of another system": c(lambda k: k.update(places=checks("macos-arm64")["places"])), "nothing of where it was started": c(lambda k: k.update(places=[p for p in k["places"] if not p.startswith("host ")])),
+            "a place of an unknown kind": c(lambda k: k["places"].append("build cellar")),
             "a planted fault less": c(lambda k: k["controls"].pop()), "no planted fault": c(lambda k: k.update(controls=[])),
             "not relinked": c(lambda k: k.update(relinked=[])), "half a suite": c(lambda k: k.update(suite=k["suite"][:130])), "a test twice": c(lambda k: k["suite"].append(k["suite"][0])),
             "more than is known": c(lambda k: k.update(more=[])), "a system less": ran(lambda r: r.pop("debian-10")), "another system": ran(lambda r: r.update({"debian-11": r.pop("debian-10")})),

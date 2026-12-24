@@ -167,7 +167,8 @@ class Mise(Case):
         self.home = self.install.fresh("mise")
         self.place = os.path.join(self.home, "installs/shisan/1.0.0")
         shutil.copytree(os.path.join(self.dir, "tree"), self.place)
-        write_text(os.path.join(self.place, ".mise.backend"), "its own note\n")
+        # Its own note lies beside the versions, as the real mise puts it.
+        write_text(os.path.join(self.home, "installs/shisan/.mise.backend.toml"), "its own note\n")
         self.says()
 
     def says(self, version=VERSION, tool="github:o/rehearsal[api_url=x]", ls=0, which=0, found=None, place=None, installed=True):
@@ -212,6 +213,17 @@ class Mise(Case):
         os.remove(os.path.join(self.place, "bin/more"))
         os.remove(os.path.join(self.place, "licenses/NOTICE.md"))
         self.refused("something else than the archive: licenses/NOTICE.md", self.go)
+
+    def test_a_hidden_file_or_one_with_the_clients_name_is_a_file_more(self):
+        for more in (".mise.d/bin/payload", ".mise.backend", ".mise", "bin/.mise.x", ".hidden"):
+            with self.subTest(more):
+                self.setUp()
+                write_text(os.path.join(self.place, more), "#!/bin/sh\n")
+                os.chmod(os.path.join(self.place, more), 0o755)
+                self.refused("something else than the archive: " + more.split("/")[0], self.go)
+        self.setUp()
+        os.mkdir(os.path.join(self.place, ".mise.d"))
+        self.refused("something else than the archive: .mise.d/", self.go)
 
     def test_a_question_that_fails_with_a_plausible_answer(self):
         self.says(ls=1)
@@ -268,7 +280,7 @@ class Waiver(unittest.TestCase):
         self.case.setUp()
         self.addCleanup(self.case.doCleanups)
 
-    def run_with(self, *answers, waive=False, repo=REPO, more=None, **routes):
+    def run_with(self, *answers, waive=False, repo=REPO, more=None, before=None, **routes):
         """public.json, the refusal if there was one, and the settings of each time that the client was asked."""
         c, settings = self.case, []
         given = iter([(s, o or (c.words() if s == 0 else "")) for s, o in answers])
@@ -290,13 +302,66 @@ class Waiver(unittest.TestCase):
         refused = None
         clean = dict({k: "" for k in os.environ if any(w in k for w in ("TOKEN", "SECRET", "PASSWORD"))}, **(more or {}))
         with mock.patch.multiple(published.Install, **dict({"by_hand": by_hand, "pinned": passed}, **routes), one_command=lambda _i, _where: "mise use -g github:o/rehearsal", mise=asked), \
-                mock.patch.object(published, "fetch", lambda *_a: None), mock.patch.object(published.package, "check_source", lambda *_a: None), mock.patch.object(published.runtime, "fetch_images", lambda *_a: None), mock.patch.dict(os.environ, clean):
+                mock.patch.object(published, "fetch", lambda *_a: None), mock.patch.object(published.package, "check_source", lambda *_a: None), mock.patch.object(published.runtime, "fetch_images", before or (lambda *_a: None)), mock.patch.dict(os.environ, clean):
             try:
                 published.install(a, evidence)
-            except Refused as e:
-                refused = str(e)
+            except (Refused, KeyboardInterrupt) as e:
+                refused = str(e) or type(e).__name__
         held = os.path.join(evidence, "public.json")
-        return json.loads(read_text(held)) if os.path.exists(held) else None, refused, settings
+        made = json.loads(read_text(held))
+        os.remove(held)
+        self.assertEqual(sorted(made["routes"]), sorted(published.ROUTES), "every record names every route")
+        for route in made["routes"].values():
+            self.assertTrue(route["state"] in ("passed", "passed, not as written", "pending") or route.get("why"), route)
+        return made, refused, settings
+
+    def states(self, made):
+        return [made["routes"][name]["state"] for name in published.ROUTES]
+
+    class Odd(Exception):
+        pass
+
+    ERRORS = (Refused("made to fail"), KeyError("install_path"), OSError(28, "No space left on device"), ValueError("x"), TypeError("x"), UnicodeDecodeError("utf-8", b"x", 0, 1, "x"), RuntimeError("x"), MemoryError("x"), Odd("x"))
+
+    def raises(self, error):
+        def fails(*_a):
+            raise error
+        return fails
+
+    def test_a_failure_of_any_class_is_the_record_of_its_route_and_the_others_are_tried(self):
+        for error in self.ERRORS:
+            name = "made to fail" if isinstance(error, Refused) else type(error).__name__
+            with self.subTest(name):
+                made, refused, _s = self.run_with((0, ""), pinned=self.raises(error))
+                self.assertEqual((self.states(made), made["verdict"]), (["passed", "failed", "passed"], "failed"))
+                self.assertIn(name, made["routes"]["mise, fixed version"]["why"])
+                self.assertIn("mise, fixed version: ", refused)
+                made, refused, settings = self.run_with(by_hand=self.raises(error))
+                self.assertEqual((self.states(made), made["verdict"], settings), (["failed", "not run", "not run"], "failed", []))
+                self.assertIn(name, made["routes"]["by hand"]["why"])
+                self.assertIn("nothing to compare with", made["routes"]["mise, no version"]["why"])
+
+    def test_what_keeps_every_route_from_being_tried_is_the_reason_of_each(self):
+        for error in self.ERRORS:
+            name = "made to fail" if isinstance(error, Refused) else type(error).__name__
+            with self.subTest(name):
+                made, refused, settings = self.run_with(before=self.raises(error))
+                self.assertEqual((self.states(made), made["verdict"], settings), (["not run"] * 3, "failed", []))
+                self.assertEqual({r["why"] for r in made["routes"].values()} | {made["failure"]}, {refused})
+                self.assertIn(name, refused)
+
+    def test_an_interruption_leaves_a_record_too(self):
+        made, refused, _s = self.run_with(pinned=self.raises(KeyboardInterrupt()))
+        self.assertEqual((self.states(made), made["verdict"], refused), (["passed", "failed", "not run"], "failed", "KeyboardInterrupt"))
+        self.assertIn("ended while this ran", made["routes"]["mise, fixed version"]["why"])
+        made, _r, _s = self.run_with(before=self.raises(KeyboardInterrupt()))
+        self.assertEqual((self.states(made), made["verdict"]), (["not run"] * 3, "failed"))
+
+    def test_a_route_with_the_record_of_another_program_is_no_pass(self):
+        other = lambda _install: {"state": "passed", "installed": {"selected": self.case.name, "for": host_target(), "program": "0" * 64}}
+        made, refused, _s = self.run_with((0, ""), pinned=other)
+        self.assertEqual(made["verdict"], "failed")
+        self.assertIn("nothing shows that the program of the archive was installed: mise, fixed version", refused)
 
     def test_the_setting_is_named_when_it_was_used_and_only_then(self):
         worked, held = (0, ""), (1, HELD)
@@ -335,9 +400,12 @@ class Waiver(unittest.TestCase):
         self.assertEqual((made["verdict"], settings), ("failed", []))
 
     def test_the_real_repository_has_no_waiver_and_no_run_has_a_token(self):
-        for repo in (documented.REPOSITORY, documented.REPOSITORY.upper(), "Shichirouji21/Shisan", " " + documented.REPOSITORY, "o/r", "rehearsal/shisan"):
+        for repo in (documented.REPOSITORY, documented.REPOSITORY.upper(), "Shichirouji21/Shisan", " " + documented.REPOSITORY, "o/r", "rehearsal/shisan", documented.REPOSITORY + "${rehearsal}", documented.REPOSITORY + " #rehearsal", documented.REPOSITORY + "?rehearsal",
+                     documented.REPOSITORY + "/rehearsal", "o/rehearsal\n", "", "rehearsal"):
             with self.subTest(repo):
-                self.assertIn("the age limit is not waived", self.run_with(waive=True, repo=repo)[1])
+                made, refused, settings = self.run_with(waive=True, repo=repo)
+                self.assertIn("the age limit is not waived", refused)
+                self.assertEqual((self.states(made), settings), (["not run"] * 3, []))
         self.assertIn("the environment has a token", self.run_with(more={"GH_TOKEN": "x"})[1])
 
 

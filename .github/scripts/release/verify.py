@@ -34,12 +34,22 @@ KNOWN = {
 }
 # A path of two parts or more that does not go on from something before it, such as an address or dist/build/.
 PATH = re.compile(rb"/(?<![\w.~%$:/-]/)[A-Za-z0-9_.+@%-]{2,}(?:/[A-Za-z0-9_.+@%-]*)+")
-# Where the builds run and keep their tools: the build's own directory, homes, temporary directories, package managers,
-# compilers and the directories of hosted runners. None of these may occur in a program or in the record of a build,
-# whatever stands before it, so this is a plain search without exceptions. check_places holds the list against the
-# places of the real build in every run.
-ROOTS = ("/shisan-release-build", "/tmp/", "/private", "/var/folders", "/root", "/home", "/Users", "/Volumes", "/mnt", "/opt", "/nix", "/usr/local/Cellar", "/usr/local/opt", "/usr/local/lib", "/usr/local/bin",
+# Under these names the builds run and keep their tools, on a hosted runner, in the container or on a maintainer's
+# computer: the build's own directory, homes, temporary directories, disks, package managers, compilers. None of them may
+# occur in a program or in the record of a build, whatever stands before it, so this is a plain search without exceptions.
+# Two things hold the list: check_places, by the places of the real build in every run, and the controls, by a list of
+# places that is written down apart from this one (controls.BUILT_AT).
+ROOTS = ("/shisan-release-build", "/tmp/", "/private", "/var/folders", "/root", "/home", "/Users", "/Volumes", "/mnt", "/opt", "/nix", "/usr/local/Cellar", "/usr/local/lib", "/usr/local/bin",
          "/Applications", "/Library/Developer", "/usr/bin", "/usr/include", "/usr/lib/gcc", "/usr/libexec/gcc", "-alpine-linux-musl", "/__w", "/runner", "/workspace", "hostedtoolcache", ".ghcup", ".cabal")
+# Directories that every machine of a system has, with the same meaning. They say nothing about the one that built.
+EVERYWHERE = ("/", "/bin", "/sbin", "/usr/sbin", "/usr/lib", "/tmp", "/private/tmp", "/var/tmp")
+# What the record of a build has to name (Build.places in build.py, places_here in package.py).
+RECORDED = {
+    "all": {"build work", "build home", "build temporary", "build settings", "build tools", "build scripts", "build downloads", "build source", "build output", "starter home", "starter temporary",
+            "host checkout", "host scripts", "host downloads", "host build", "host archives", "host home", "host temporary"},
+    "macos": {"compiler sdk", "compiler developer", "compiler clang"},
+    "linux": {"compiler cc1", "compiler gcc"},
+}
 
 
 def entries(tree):
@@ -138,11 +148,25 @@ def check_paths(tree, target):
             check_bytes(f.read(), file, target.split("-")[0])
 
 
-def check_places(places):
-    """Every directory that the real build used is one that ROOTS finds, with something below it."""
-    require(isinstance(places, list) and places and all(isinstance(p, str) and p.startswith("/") for p in places), "nothing says where this was built")
-    missed = [p for p in places if not foreign_path((p + "/").encode())]
+def check_place_names(names, target):
+    """The record of a build names every kind of place, and none that is not known here."""
+    needed = RECORDED["all"] | RECORDED[target.split("-")[0]]
+    missing, extra = sorted(needed - set(names)), sorted(set(names) - needed - {"runner " + n for n in build.RUNNER})
+    require(not missing, "the record of the build does not say its places: %s" % ", ".join(missing))
+    require(not extra, "the record of the build has places of an unknown kind: %s" % ", ".join(extra))
+
+
+def check_places(record, target):
+    """The real build says where it ran and where its tools are, each place as it was given and as what it links to; and
+    ROOTS finds every one of them, with something below it. Returns the names, for the receipt."""
+    require(isinstance(record, dict), "nothing says where this was built")
+    check_place_names(record, target)
+    whole = lambda p: isinstance(p, str) and os.path.isabs(p) and os.path.normpath(p) == p
+    bad = sorted(n for n, both in record.items() if not (isinstance(both, list) and len(both) == 2 and all(map(whole, both))))
+    require(not bad, "the record of the build does not say where these are and what they link to: %s" % ", ".join(bad))
+    missed = sorted({p for both in record.values() for p in both if p not in EVERYWHERE and not foreign_path((p + "/").encode())})
     require(not missed, "the build used places that the search for places does not know: %s" % ", ".join(missed))
+    return sorted(record)
 
 
 def check_sources(tree, checkout, source_sha, tooling_sha, version):

@@ -18,6 +18,7 @@ import http.client
 import json
 import os
 import re
+import signal
 import sys
 import urllib.error
 import urllib.parse
@@ -141,39 +142,46 @@ class GitHub:
     # ---- the one that writes
 
     def attach(self, tag, commit, release_id, bundle, say=print):
-        """Fills the empty draft. Whatever goes wrong on the way ends it with a list of what the draft holds."""
-        digests = files_of(bundle, tag)
+        """Fills the empty draft. However this ends without success, it says which writes were made and what the draft
+        holds: a refusal, any other error, or an interruption that Python still gets to see."""
         sent, tried = {}, []
         try:
+            # Read and compared before the first write, so that nothing here can fail on the way.
+            digests = files_of(bundle, tag)
+            files = {name: read_bytes(os.path.join(bundle, name)) for name in sorted(digests)}
+            changed = [name for name, data in files.items() if sha256_bytes(data) != digests[name]]
+            require(not changed, "%s changed" % ", ".join(changed))
             with understood():
                 require(str(self.draft(tag, commit)) == str(release_id), "the empty draft of %s is not %s" % (tag, release_id))
-                for name in sorted(digests):
+                for name, data in files.items():
                     # Again before each file: nobody else may be changing the release, and this is how it would show.
                     self.require_commit(tag, commit)
                     check_release(self.release(release_id), tag, release_id, sent, draft=True)
-                    with open(os.path.join(bundle, name), "rb") as f:
-                        data = f.read()
-                    require(sha256_bytes(data) == digests[name], "%s changed" % name)
                     tried.append(name)
                     status, _headers, body = self.request("POST", "%s/repos/%s/releases/%s/assets?name=%s" % (self.uploads, self.repo, release_id, urllib.parse.quote(name)), data=data)
                     require(status == 201, "sending %s was answered with %d: %s" % (name, status, body[:200].decode("utf-8", "replace")))
                     sent[name] = digests[name]
                     say("attached %s" % name)
                 self.compare(tag, commit, release_id, bundle, draft=True, say=say)
-        except Refused as e:
+        except BaseException as e:
             writes = "Writes begun: %s; confirmed: %s." % (", ".join(tried), ", ".join(sorted(sent)) or "none") if tried else "No file was sent."
-            raise Refused("%s\n%s Nothing was tried again, and nothing was removed.\n%s" % (e, writes, self.holdings(release_id)))
+            told = "%s\n%s Nothing was tried again, and nothing was removed." % (words(e), writes)
+            if isinstance(e, Exception):
+                raise Refused("%s\n%s" % (told, self.holdings(release_id))) from e
+            # Whoever interrupts may do it again while GitHub is asked, so what is known here comes first.
+            print("github: interrupted: %s" % told, file=sys.stderr, flush=True)
+            print(self.holdings(release_id), file=sys.stderr, flush=True)
+            raise
 
     def holdings(self, release_id):
-        """What a release holds now, file by file, for whoever has to look at it."""
+        """What a release holds now, file by file, for whoever has to look at it. It never fails itself."""
         try:
-            with understood():
-                release = self.release(release_id)
-                state = "draft" if release["draft"] else "PUBLISHED release"
-                files = ["  %s, %s bytes, %s, %s" % (a.get("name"), a.get("size"), a.get("state"), a.get("digest")) for a in release["assets"]]
-                return "The %s %s of %s holds %d files:\n%s" % (state, release_id, release.get("tag_name"), len(files), "\n".join(files) or "  nothing")
-        except Refused as e:
-            return "What the draft holds is not known: %s" % e
+            release = self.release(release_id)
+            state = "draft" if release["draft"] else "PUBLISHED release"
+            files = ["  %s, %s bytes, %s, %s" % (a.get("name"), a.get("size"), a.get("state"), a.get("digest")) for a in release["assets"]]
+            return "The %s %s of %s holds %d files:\n%s" % (state, release_id, release.get("tag_name"), len(files), "\n".join(files) or "  nothing")
+        except Exception as e:
+            return "What the draft holds is not known: %s" % words(e)
 
     def compare(self, tag, commit, release_id, bundle, draft, say=print):
         digests = files_of(bundle, tag)
@@ -189,6 +197,21 @@ class GitHub:
             require(got == digests[asset["name"]], "%s downloads with the checksum %s, not %s" % (asset["name"], got, digests[asset["name"]]))
             say("the same after a download: %s  %s" % (got, asset["name"]))
         check_release(self.release(release_id), tag, release_id, digests, draft)
+
+
+def words(error):
+    """An error as a reader needs it: the words of a refusal, and of anything else its kind as well."""
+    return str(error) if isinstance(error, Refused) else "%s: %s" % (type(error).__name__, error)
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def ended(number, _frame):
+    """A signal that asks this program to end becomes an exception, so that `attach` can still say what is there."""
+    raise SystemExit("ended by signal %d" % number)
 
 
 def files_of(bundle, tag):
@@ -228,6 +251,8 @@ def main():
         elif a.command == "draft":
             print(hub.draft(a.tag, a.given_commit))
         elif a.command == "attach":
+            for number in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(number, ended)
             hub.attach(a.tag, a.given_commit, a.given_id, a.given_bundle)
             print("the draft of %s holds the bundle; it is not published" % a.tag)
         else:

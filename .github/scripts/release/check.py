@@ -74,7 +74,7 @@ def check(a, evidence, say):
         static = lambda t: verify.check_tree(t, target, version, a.state, a.source_sha, a.tooling_sha, checkout)
         info = static(tree)
         with open(os.path.join(out, "build-info.json"), encoding="utf-8") as f:
-            verify.check_places(json.load(f).get("places"))
+            places = verify.check_places(json.load(f).get("places"), target)
         members = verify.members(tree)
         say("the files of the archive")
         planted = controls.run_controls(tree, file, out, build.WORK[target.split("-")[0]], scratch, target, static)
@@ -98,7 +98,7 @@ def check(a, evidence, say):
     say("live: %s" % ", ".join("%s: %s" % h for h in reached["hosts"].items()))
     receipt = {"product": PRODUCT, "archive": os.path.basename(file), "sha256": before, "target": target, "tag": a.tag, "state": a.state,
                "source_sha": a.source_sha, "tooling_sha": a.tooling_sha, "run": json.loads(a.run), "members": members, "tools": info["tools"],
-               "checks": {"files": "passed", "controls": planted, "suite": names, "relinked": relinked, "runtime": ran, "live": reached}}
+               "checks": {"files": "passed", "places": places, "controls": planted, "suite": names, "relinked": relinked, "runtime": ran, "live": reached}}
     # What collect.py will ask of it.
     collect.check_receipt(receipt, target, {k: receipt[k] for k in ("tag", "state", "source_sha", "tooling_sha", "run")})
     return receipt

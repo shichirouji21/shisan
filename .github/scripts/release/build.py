@@ -31,8 +31,6 @@ from common import PRODUCT, Refused, fetch, host_target, read_text, require, run
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The name occurs in nothing else, so that verify.py can search a program for it without an exception.
 WORK = {"macos": "/private/tmp/shisan-release-build", "linux": "/shisan-release-build"}
-# Directories of the operating system itself. They say nothing about the machine that builds.
-OF_THE_SYSTEM = {"/", "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/include"}
 # The objects of GHC's library ghc-bignum itself. On macOS its archive holds all of GMP besides.
 BIGNUM_OWN = {n + ".o" for n in "Backend BigNat GMP Integer Native Natural Primitives Selected WordArray gmp_wrappers".split()}
 TRIPLE = {"macos-arm64": "aarch64-apple-darwin", "linux-arm64": "aarch64-unknown-linux-musl", "linux-x64": "x86_64-unknown-linux-musl"}
@@ -45,6 +43,8 @@ CABAL_DIR = "/shisan"
 # other work to do.
 JOBS = min(4, os.cpu_count() or 1)
 FETCHES = 8
+# What a hosted runner says of its own places.
+RUNNER = ("RUNNER_TEMP", "RUNNER_TOOL_CACHE", "GITHUB_WORKSPACE")
 # In WORK: whose it is, so that nobody removes the directory of another build.
 OWNER = "owner"
 
@@ -207,14 +207,20 @@ class Build:
             self.run("codesign", "--force", "--sign", "-", "--identifier", IDENTIFIER, file)
             self.run("codesign", "--verify", "--strict", file)
 
-    def places(self, *more):
-        """Every directory that this build runs in, keeps something in or takes its tools from. verify.py has to know all
-        of them, or it could miss one in the program."""
+    def places(self, source, out):
+        """Every place that this build ran in, kept something in or took its tools from, by name. verify.check_places
+        knows which names there have to be, and that the search of the program would find each of them."""
         if self.macos:
-            tools = [self.run(*q).strip() for q in (("xcrun", "--show-sdk-path"), ("xcode-select", "-p"), ("/usr/bin/clang", "-print-resource-dir"))]
+            tools = {"sdk": self.run("xcrun", "--show-sdk-path").strip(), "developer": self.run("xcode-select", "-p").strip(), "clang": self.run("/usr/bin/clang", "-print-resource-dir").strip()}
         else:
-            tools = [os.path.dirname(self.run("gcc", "-print-prog-name=cc1").strip()), re.search(r"^install: (.+)$", self.run("gcc", "-print-search-dirs"), re.M).group(1)]
-        return places_of(self.work, self.downloads, HERE, os.getcwd(), os.environ.get("HOME"), tempfile.gettempdir(), self.env["HOME"], self.env["TMPDIR"], self.env["CABAL_CONFIG"], *self.env["PATH"].split(":"), *tools, *more)
+            install = re.search(r"^install: (.+)$", self.run("gcc", "-print-search-dirs"), re.M)
+            tools = {"cc1": os.path.dirname(self.run("gcc", "-print-prog-name=cc1").strip()), "gcc": install and install.group(1)}
+        found = {"work": self.work, "home": self.env["HOME"], "temporary": self.env["TMPDIR"], "settings": self.env["CABAL_CONFIG"], "tools": self.env["PATH"].split(":")[0],
+                 "scripts": HERE, "downloads": self.downloads, "source": source, "output": out}
+        record = {"build " + name: place(path) for name, path in found.items()}
+        record.update({"compiler " + name: place(path) for name, path in tools.items()})
+        record.update({"starter " + name: both for name, both in starter().items()})
+        return record
 
     def tools(self):
         """The versions of what built this, as the tools state them."""
@@ -234,9 +240,15 @@ class Build:
         return found
 
 
-def places_of(*paths):
-    """These paths and what they are links to, without the directories of the system."""
-    return sorted({os.path.normpath(p) for given in paths if given for p in (given, os.path.realpath(given))} - OF_THE_SYSTEM)
+def place(path):
+    """A directory or file of a build, as it was given and as what it is a link to."""
+    require(path and os.path.isabs(path), "a place of the build has no whole path: %r" % path)
+    return [os.path.normpath(path), os.path.realpath(path)]
+
+
+def starter():
+    """Home and temporary directory of the process that starts something, whatever the build itself is given."""
+    return {"home": place(os.path.expanduser("~")), "temporary": place(tempfile.gettempdir())}
 
 
 def check_tools(tools, target):
@@ -296,7 +308,7 @@ def steps(b, source, out, gmp, no_network, again):
         b.use(first.result())
         b.program(planned, out, tests=True)
         write_json(os.path.join(out, "build-info.json"), {
-            "target": b.target, "network_denied": network_is_denied() if no_network else None, "tools": b.tools(), "places": b.places(source, out, given),
+            "target": b.target, "network_denied": network_is_denied() if no_network else None, "tools": b.tools(), "places": b.places(source, out),
             "gmp_source_sha256": sha256_file(given), "source_archive_sha256": sha256_file(source),
             "sha256": {name: sha256_file(os.path.join(out, name)) for name in ("shisan", "shisan-test")}})
         if again:

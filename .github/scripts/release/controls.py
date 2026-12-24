@@ -229,19 +229,29 @@ INPUTS = (
 )
 
 
+# Where these archives are really built, and where a maintainer may build them: written down from the runners, the
+# container and a Mac, and not computed from the search that they test. Each root of that search is needed by one of them.
+BUILT_AT = {
+    "macos": ("/private/tmp/shisan-release-build/gmp/lib", "/private/tmp/shisan-release-build/cabal/store", "/Users/runner/work/_temp/downloads", "/Users/runner/work/shisan/shisan/source", "/Users/runner/hostedtoolcache",
+              "/var/folders/q1/abc0d/T/ghc1234_0", "/private/var/folders/q1/abc0d/T/cc-1a2b", "/Applications/Xcode_16.4.app/Contents/Developer/Toolchains", "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk",
+              "/opt/homebrew/Cellar/gmp/6.3.0/lib", "/usr/local/Cellar/gmp/6.3.0/lib", "/usr/local/opt/gmp/include", "/opt/local/lib", "/Users/someone/src/shisan/cbits", "/private/work/shisan/cbits", "/Volumes/work/shisan/cbits", "/nix/store/abc-zlib-1.3.2/lib", "/usr/local/lib/pkgconfig", "/usr/local/bin/ghc", "/usr/bin/clang"),
+    "linux": ("/shisan-release-build/gmp/lib", "/shisan-release-build/tmp/ghc1234_0", "/root/.ghcup/bin", "/root/.cabal/packages", "/root/src/shisan", "/home/someone/src/shisan", "/tmp/ghc1234_0/include", "/tmp/ccAbCdEf.o", "/home/runner/work/_temp/build/out", "/home/runner/work/shisan/shisan/source",
+              "/opt/hostedtoolcache/Python/3.12.1", "/usr/libexec/gcc/x86_64-alpine-linux-musl/15.2.0", "/usr/lib/gcc/aarch64-alpine-linux-musl/15.2.0", "/usr/x86_64-alpine-linux-musl/bin", "/usr/bin/gcc", "/usr/include/gmp.h",
+              "/usr/local/lib/python3.12", "/usr/local/bin/cabal", "/nix/store/abc-zlib-1.3.2/lib", "/mnt/work/shisan", "/__w/shisan/shisan/cbits", "/github/workspace/src",
+              "/runner/_work/shisan/shisan", "/data/hostedtoolcache/Python/3.12.1", "/srv/.ghcup/bin/ghc", "/srv/.cabal/packages", "/usr/lib/gcc/x86_64-linux-gnu/13", "/usr/libexec/gcc/x86_64-redhat-linux/14"),
+}
 # How a path can stand in a program: glued to a flag, after a colon, in an address, and by itself.
-FORMS = ("-I%s/x/y", "PATH=a:%s/x", "file://%s/x.c", "%s/x")
-NEIGHBOURS = (b"\0file:///usr/share/zoneinfo/\0", b"\0a:/etc/ssl/cert.pem\0", b"\0-I/dev/null\0", b"\0dist/build/Toml/Syntax/Parser.hs\0", b"\0/shisan/etc\0")
+FORMS = ("-I%s/x", "PATH=a:%s/x", "file://%s/x.c", "%s/x")
+NEIGHBOURS = (b"\0file:///usr/share/zoneinfo/\0", b"\0a:/etc/ssl/cert.pem\0", b"\0-I/dev/null\0", b"\0dist/build/Toml/Syntax/Parser.hs\0", b"\0/shisan/etc\0", b"\0TMPDIR\0/tmp\0")
 
 
 def places(target):
-    """One control for each root of a build machine, and the form of a path that ROOTS has to find."""
-    whole = lambda root: root.rstrip("/") if root.startswith("/") else "/made/up" + root
-    return [("a place of a build, in every form: " + root, [form % whole(root) for form in FORMS]) for root in verify.ROOTS]
+    """One control for each written place of a build, in every form."""
+    return [("a place of a build, in every form: " + place, [form % place for form in FORMS]) for place in BUILT_AT[target.split("-")[0]]]
 
 
 def run_places(good, target):
-    """Each form of each root is refused at the end of the real program, and paths that belong there are not. The search
+    """Each form of each place is refused at the end of the real program, and paths that belong there are not. The search
     goes by bytes and not by position, so the last part of the program is enough to stand before them."""
     with open(os.path.join(good, verify.PROGRAM), "rb") as f:
         f.seek(-min(os.path.getsize(f.name), 1 << 18), os.SEEK_END)

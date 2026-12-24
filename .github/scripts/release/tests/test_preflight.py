@@ -2,7 +2,9 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
+import documented
 import preflight
 from common import Refused, read_text, write_text
 
@@ -70,6 +72,19 @@ class Decide(unittest.TestCase):
             with self.subTest(name), self.assertRaises(Refused) as e:
                 self.decide(VERIFY, dict(waive_age=True, repository=name))
             self.assertIn("the age limit is not waived", str(e.exception))
+
+    def test_the_real_name_has_no_waiver_even_if_it_had_that_word(self):
+        with mock.patch.object(documented, "REPOSITORY", "o/a-rehearsal"):
+            for name in ("o/a-rehearsal", "O/A-Rehearsal"):
+                self.assertFalse(documented.may_waive(name), name)
+            self.assertTrue(documented.may_waive("o/b-rehearsal"))
+
+    def test_only_the_digits_of_a_version_are_digits(self):
+        """The commit of the tag is known here, so only the form of its name can refuse it."""
+        for tag in ("v\u0661.0.0", "v1.\u0660.0", "v1.0.\u0967", "v1.0.0\n", "v1.0.0-rc1"):
+            with self.subTest(tag), self.assertRaises(Refused) as e:
+                self.decide(ATTACH, dict(tag=tag))
+            self.assertIn("not a release tag", str(e.exception))
 
     def test_reads_the_steps_variables(self):
         self.assertIs(preflight.read({"INPUT_WAIVE_AGE": "true"})["waive_age"], True)

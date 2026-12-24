@@ -3,6 +3,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import build
 import controls
@@ -14,29 +15,133 @@ from common import TARGETS, Refused, write_text
 
 
 class Paths(unittest.TestCase):
-    def test_every_root_is_found_whatever_stands_before_it(self):
+    def test_every_written_place_is_found_whatever_stands_before_it(self):
         for target in TARGETS:
-            for name, paths in controls.places(target):
+            for _name, paths in controls.places(target):
                 for path in paths:
                     with self.subTest(path), self.assertRaises(Refused) as e:
                         verify.check_bytes(b"\0" + path.encode() + b"\0", "x", target.split("-")[0])
                     self.assertIn("names a place of a build machine", str(e.exception))
+
+    def test_every_root_is_needed_by_a_written_place(self):
+        """The places are written down apart from the search. A root that none of them needs could go without a test noticing."""
+        written = [p + "/x" for places in controls.BUILT_AT.values() for p in places]
+        for root in verify.ROOTS:
+            with self.subTest(root):
+                self.assertTrue([p for p in written if [r for r in verify.ROOTS if r in p] == [root]])
 
     def test_other_paths_are_not(self):
         for text in ("", "dist/build/Toml/Syntax/Parser.hs", "/shisan/lib/x", "/usr/lib/libSystem.B.dylib", "/etc/ssl/cert.pem", "/usr/local/share/", "~/.config/shisan", "/var/tmp", "/tmp", "/System/Library/Frameworks/x"):
             with self.subTest(text):
                 self.assertIsNone(verify.foreign_path(text.encode()))
 
-    def test_a_place_of_the_build_that_the_search_does_not_know_ends_it(self):
-        real = [build.WORK["linux"], build.WORK["macos"] + "/tmp", "/root", "/tmp", "/home/runner/work/_temp/downloads", "/Users/runner", "/private/var/folders/a/T", "/var/folders/a/T", "/opt/homebrew/bin",
-                "/usr/libexec/gcc/x86_64-alpine-linux-musl/15.2.0", "/Applications/Xcode_16.4.app/Contents/Developer", "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"]
-        verify.check_places(real)
-        for places in (real + ["/srv/agent/work"], ["/data"], [], None, "x", [1], ["relative"]):
-            with self.subTest(places), self.assertRaises(Refused):
-                verify.check_places(places)
+    def test_the_controls_of_the_places_need_a_search_that_works(self):
+        """They run in the check of every archive. A search that lets one written place through ends them."""
+        with tempfile.TemporaryDirectory() as d:
+            write_text(os.path.join(d, verify.PROGRAM), "the end of a program")
+            for target in TARGETS:
+                self.assertEqual(controls.run_places(d, target), [n for n, _p in controls.places(target)])
+                needed = [r for r in verify.ROOTS if [p for p in controls.BUILT_AT[target.split("-")[0]] if [x for x in verify.ROOTS if x in p + "/x"] == [r]]]
+                self.assertGreater(len(needed), 8)
+                for root in needed:
+                    with self.subTest(target=target, root=root), mock.patch.object(verify, "ROOTS", tuple(r for r in verify.ROOTS if r != root)), self.assertRaises(Refused):
+                        controls.run_places(d, target)
+                with mock.patch.object(verify, "ROOTS", verify.ROOTS + ("/dev/null",)), self.assertRaises(Refused) as e:
+                    controls.run_places(d, target)
+                self.assertIn("/dev/null", str(e.exception))
 
-    def test_the_build_names_its_places_and_not_those_of_the_system(self):
-        self.assertEqual(build.places_of("/usr/bin", "/bin", "", None, "/x/../y/", "/y"), ["/y"])
+    def test_the_controls_of_the_places_run_with_the_others(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in (verify.PROGRAM, "plan.json", "shisan.map"):
+                write_text(os.path.join(d, name), "{}")
+            nothing = dict(planted=lambda _t: [], ARCHIVES=(), INPUTS=(), linked=lambda _c: lambda *_a: None, run_forgotten=lambda *_a: [], forgotten=lambda _t: [])
+            run = lambda: controls.run_controls(d, "", d, d, d, "linux-x64", lambda _tree: None)
+            with mock.patch.multiple(controls, **nothing), mock.patch.object(controls.lock, "check_program"):
+                self.assertEqual(run(), [n for n, _p in controls.places("linux-x64")])
+                with mock.patch.object(verify, "foreign_path", lambda _data: None), self.assertRaises(Refused):
+                    run()
+
+    def record(self, target, **changed):
+        """The places of a hosted build, as build.py and package.py write them."""
+        macos = target.startswith("macos-")
+        home, work = ("/Users/runner", "/private/tmp/shisan-release-build") if macos else ("/home/runner", "/shisan-release-build")
+        both = lambda p: [p, p]
+        found = {"build " + n: both(work + "/" + n) for n in ("home", "temporary", "settings", "tools")}
+        found.update({"build " + n: both(home + "/work/_temp/" + n) for n in ("scripts", "downloads", "source", "output")})
+        found.update({"host " + n: both(home + "/work/x/" + n) for n in ("checkout", "scripts", "downloads", "build", "archives")})
+        temporary = ["/var/folders/a/T", "/private/var/folders/a/T"] if macos else both("/tmp")
+        found.update({"build work": both(work), "starter home": both(home if macos else "/root"), "starter temporary": temporary, "host home": both(home), "host temporary": temporary, "runner RUNNER_TEMP": both(home + "/work/_temp")})
+        xcode = "/Applications/Xcode_16.4.app/Contents/Developer"
+        found.update({"compiler developer": both(xcode), "compiler sdk": both(xcode + "/SDKs/MacOSX15.5.sdk"), "compiler clang": both(xcode + "/usr/lib/clang/17")} if macos
+                     else {"compiler cc1": both("/usr/libexec/gcc/x86_64-alpine-linux-musl/15.2.0"), "compiler gcc": both("/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0")})
+        return dict(found, **changed)
+
+    def test_the_record_of_a_hosted_build_is_whole_and_known_to_the_search(self):
+        for target in TARGETS:
+            names = verify.check_places(self.record(target), target)
+            self.assertEqual(names, sorted(self.record(target)))
+
+    def test_a_record_without_one_kind_of_place_is_refused(self):
+        for target in TARGETS:
+            for name in verify.RECORDED["all"] | verify.RECORDED[target.split("-")[0]]:
+                with self.subTest(target=target, name=name), self.assertRaises(Refused) as e:
+                    verify.check_places({n: p for n, p in self.record(target).items() if n != name}, target)
+                self.assertIn("does not say its places: " + name, str(e.exception))
+
+    def test_a_record_that_does_not_say_what_a_place_links_to_is_refused(self):
+        for bad in ("/home/runner", ["/home/runner"], ["/home/runner", None], ["/home/runner", ""], ["/home/runner", "work"], ["/home/x/../y", "/home/y"], [], None):
+            with self.subTest(bad), self.assertRaises(Refused) as e:
+                verify.check_places(self.record("linux-x64", **{"host home": bad}), "linux-x64")
+            self.assertIn("what they link to: host home", str(e.exception))
+
+    def test_a_place_that_the_search_does_not_know_ends_it(self):
+        for both, missed in ((["/srv/agent/work", "/srv/agent/work"], "/srv/agent/work"), (["/home/runner/link", "/data/real"], "/data/real"), (["/build", "/build"], "/build")):
+            with self.subTest(both), self.assertRaises(Refused) as e:
+                verify.check_places(self.record("linux-x64", **{"host build": both}), "linux-x64")
+            self.assertIn("does not know: " + missed, str(e.exception))
+        for bad in (None, [], ["/tmp"], "x", {}, dict(self.record("linux-x64"), more=["/tmp", "/tmp"])):
+            with self.subTest(bad), self.assertRaises(Refused):
+                verify.check_places(bad, "linux-x64")
+
+    def test_the_record_that_the_scripts_write_is_the_one_that_is_asked_for(self):
+        """Build.places with the answers of the tools, and places_here; and a link is recorded with what it leads to."""
+        said = {"xcrun": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk\n", "xcode-select": "/Library/Developer/CommandLineTools\n", "/usr/bin/clang": "/Library/Developer/CommandLineTools/usr/lib/clang/21\n"}
+        with tempfile.TemporaryDirectory() as d:
+            real, link = os.path.join(os.path.realpath(d), "real"), os.path.join(os.path.realpath(d), "link")
+            os.mkdir(real)
+            os.symlink(real, link)
+            self.assertEqual(build.place(link), [link, real])
+            for target in TARGETS:
+                b = build.Build(target, link, build.WORK[target.split("-")[0]], 1)
+                b.run = lambda *argv, **_more: said[argv[0]] if argv[0] in said else "/usr/libexec/gcc/x86_64-alpine-linux-musl/15.2.0/cc1\n" if "cc1" in argv[1] else "install: /usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/\nprograms: x\n"
+                with mock.patch.dict(os.environ, {"RUNNER_TEMP": link}):
+                    record = dict(b.places(link + "/s", link + "/o"), **package.places_here(link, link, link, link))
+                verify.check_place_names(record, target)
+                self.assertEqual((record["build downloads"], record["host checkout"], record["runner RUNNER_TEMP"]), ([link, real],) * 3)
+                b.run = lambda *_argv, **_more: "\n"
+                with self.assertRaises(Refused):
+                    b.places(link, link)
+
+    def test_a_directory_and_a_place_in_the_record_are_refused_by_the_whole_check(self):
+        """check_tree with everything else taken as passed: these two are its own."""
+        with tempfile.TemporaryDirectory() as d:
+            write_text(os.path.join(d, verify.PROGRAM), "program")
+            write_text(os.path.join(d, package.RECORD), "{}")
+            passed = {n: mock.DEFAULT for n in ("check_layout", "check_program", "check_sources", "check_licences", "check_required", "check_info", "check_signatures")}
+            with mock.patch.multiple(verify, **passed), mock.patch.object(build, "check_tools"):
+                whole = lambda: verify.check_tree(d, "linux-x64", "1.0.0", "candidate", "a", "b", "c")
+                whole()
+                os.mkdir(os.path.join(d, "lib"))
+                with self.assertRaises(Refused) as e:
+                    whole()
+                self.assertIn("not expected in the archive: lib/", str(e.exception))
+                os.rmdir(os.path.join(d, "lib"))
+                for place in (verify.PROGRAM, package.RECORD):
+                    write_text(os.path.join(d, place), "x -I/home/runner/work")
+                    with self.subTest(place), self.assertRaises(Refused) as e:
+                        whole()
+                    self.assertIn(place + " names a place of a build machine: /home", str(e.exception))
+                    write_text(os.path.join(d, place), "{}")
 
     def test_a_path_that_nobody_has_read_is_found_without_being_on_a_list(self):
         for path in ("/var/folders/ab/c0d/T/ghc1_0/ghc_1.o", "/tmp/cc12ab.o", "/tmp/ghc1_0/ghc_2.s", "/mnt/ci/x", "/root/.cabal/x", "/a1/b", "/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/crtend.o", "/shisan/other", "/etc/ssl/private/x"):

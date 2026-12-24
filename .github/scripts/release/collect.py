@@ -65,8 +65,13 @@ def check_checks(checks, target):
     """Refuses a list of checks that is not all of them, by their names."""
     lacks = lambda what: "the receipt for %s does not show all checks: %s" % (target, what)
     names = lambda v: isinstance(v, list) and all(isinstance(n, str) and n for n in v) and len(set(v)) == len(v)
-    require(isinstance(checks, dict) and set(checks) == {"files", "controls", "suite", "relinked", "runtime", "live"}, lacks("the parts"))
+    require(isinstance(checks, dict) and set(checks) == {"files", "places", "controls", "suite", "relinked", "runtime", "live"}, lacks("the parts"))
     require(checks["files"] == "passed", lacks("the files"))
+    require(names(checks["places"]), lacks("the places of the build"))
+    try:
+        verify.check_place_names(checks["places"], target)
+    except Refused as e:
+        raise Refused(lacks(str(e)))
     require(checks["controls"] == controls.names(target), lacks("the planted faults"))
     require(checks["relinked"] == list(runtime.RELINKED), lacks("the relinked program"))
     suite, ran = checks["suite"], checks["runtime"]

@@ -70,15 +70,19 @@ def too_young(status, output, repo, version, published_at, now):
     return ends
 
 
-def verdict(routes):
-    """"passed" only when every route ran as it is written; "incomplete" while something is pending or was waived."""
-    require(set(routes) == {"by hand", "mise, fixed version", "mise, no version"}, "not every route was tried")
-    states = [r["state"] for r in routes.values()]
-    failed = ["%s: %s" % (name, r.get("why")) for name, r in routes.items() if r["state"] in ("failed", "not run")]
+ROUTES = ("by hand", "mise, fixed version", "mise, no version")
+
+
+def verdict(routes, wanted):
+    """"passed" only when every route ran as it is written; "incomplete" while something is pending or was waived. A route
+    that passed has to show that it installed `wanted`: the archive for this system and the program in it."""
+    require(set(routes) == set(ROUTES), "not every route was tried")
+    failed = ["%s: %s" % (name, routes[name].get("why")) for name in ROUTES if routes[name]["state"] in ("failed", "not run")]
     require(not failed, "\n".join(failed))
-    unshown = [name for name, r in routes.items() if r["state"].startswith("passed") and set(r.get("installed") or {}) != {"selected", "for", "program"}]
-    require(not unshown, "nothing shows what was installed: %s" % ", ".join(unshown))
-    require(all(s in ("passed", "pending", "passed, not as written") for s in states) and [routes[k]["state"] for k in ("by hand", "mise, fixed version")] == ["passed"] * 2, "a route failed")
+    other = [name for name in ROUTES if routes[name]["state"].startswith("passed") and (not wanted or routes[name].get("installed") != wanted)]
+    require(not other, "nothing shows that the program of the archive was installed: %s" % ", ".join(other))
+    states = [r["state"] for r in routes.values()]
+    require(all(s in ("passed", "pending", "passed, not as written") for s in states) and [routes[k]["state"] for k in ROUTES[:2]] == ["passed"] * 2, "a route failed")
     return "passed" if set(states) == {"passed"} else "incomplete"
 
 
@@ -99,11 +103,10 @@ def look(hub, tag, commit, manifest):
 # ------------------------------------------------------------------ installing
 
 def contents(tree):
-    """{path: (mode, checksum)} of the files of a tree, and its directories; what mise keeps beside them at the top does
-    not count."""
+    """{path: (mode, checksum)} of every file of a tree, and its directories. Nothing is left out: mise puts nothing into
+    the directory of a version, and its own note lies beside it (seen with mise 2026.12.16)."""
     held = {f: (m, sha256_file(os.path.join(tree, f))) for f, m in verify.entries(tree).items()}
-    held.update({d + "/": "directory" for d in verify.directories(tree)})
-    return {f: what for f, what in held.items() if not re.match(r"\.mise[^/]*(/|$)", f)}
+    return dict(held, **{d + "/": "directory" for d in verify.directories(tree)})
 
 
 def shell(command, home, path, env, cwd):
@@ -181,14 +184,17 @@ class Install:
         different = sorted(f for f in set(found) | set(self.trusted) if found.get(f) != self.trusted.get(f))
         require(not different, "%s installed something else than the archive: %s" % (name, ", ".join(different[:5])))
 
+    def wanted(self):
+        """What every route has to install: the archive for this system, and the program that the trusted one holds."""
+        return self.trusted and {"selected": package.asset_name(self.tag, self.target), "for": self.target, "program": self.trusted[verify.PROGRAM][1]}
+
     def installed(self, tree, selected):
         """What a route installed, read from the installed files themselves and before any of them runs: the archive that
         was selected, the system and CPU that the program is for, and its checksum."""
         verify.check_program(tree, self.target)
         p = binary.read_program(os.path.join(tree, verify.PROGRAM))
         found = {"selected": selected, "for": "%s-%s" % (p.system, p.cpu), "program": sha256_file(os.path.join(tree, verify.PROGRAM))}
-        require(selected == package.asset_name(self.tag, self.target) and found["for"] == self.target and found["program"] == self.trusted[verify.PROGRAM][1],
-                "the installed program is not that of the archive for %s: %s" % (self.target, json.dumps(found, sort_keys=True)))
+        require(found == self.wanted(), "the installed program is not that of the archive for %s: %s" % (self.target, json.dumps(found, sort_keys=True)))
         return found
 
     def try_out(self, tree, name, ask_providers=False):
@@ -197,7 +203,7 @@ class Install:
         base = os.path.join(self.scratch, "check " + name)
         os.makedirs(base)
         copy = os.path.join(base, "tree")
-        shutil.copytree(tree, copy, ignore=shutil.ignore_patterns(".mise*"))
+        shutil.copytree(tree, copy)
         for place, image in runtime.places(self.target):
             inside = os.path.join(base, place)
             os.makedirs(inside)
@@ -329,49 +335,57 @@ class Install:
         return {"state": "passed, not as written", "command": command, "waived with": WAIVED, "as written from": until, "installed": self.installed_by_mise(home, "mise unpinned waived", output)}
 
 
-def tried(route):
-    """The record of a route. One that fails has its entry as well, and does not keep the others from being tried."""
-    try:
-        return route()
-    except (Refused, OSError, subprocess.SubprocessError) as e:
-        return {"state": "failed", "why": str(e)}
-
-
 def install(a, evidence):
-    require(not a.waive_age or documented.may_waive(a.repo), "the age limit is not waived for %s" % a.repo)
-    require(not [k for k in os.environ if re.search(r"TOKEN|SECRET|PASSWORD", k) and os.environ[k]], "the environment has a token; public files are fetched without one")
-    release = json.loads(read_text(a.state_of_release))
-    require((release.get("tag"), release.get("commit")) == (a.tag, a.commit) and release["digests"]["SHA256SUMS"] == a.manifest, "%s is about another release" % a.state_of_release)
-    package.check_source(a.source, a.commit)
-    target = host_target()
-    mise = os.path.join(a.tools, "mise")
-    fetch(pins.MISE[target][:1], pins.MISE[target][1], mise, os.path.join(evidence, "acquisitions.jsonl"))
-    os.chmod(mise, 0o755)
-    log = open(os.path.join(evidence, "commands.txt"), "w", encoding="utf-8")
+    i, scratch = None, None
+    # Every route has its record before anything is tried, and the record is written however this ends.
+    routes = {name: {"state": "not run", "why": "the verification ended before this was tried"} for name in ROUTES}
+    result = {"repository": a.repo, "tag": a.tag, "commit": a.commit, "manifest_sha256": a.manifest, "target": None, "mise": pins.MISE_VERSION, "settings": "none of the client's settings changed", "routes": routes, "verdict": "failed"}
 
-    def say(what, text):
-        log.write("== %s\n%s\n" % (what, text.rstrip()))
-        log.flush()
-    scratch = os.path.realpath(tempfile.mkdtemp(prefix="shisan-published-", dir=os.environ.get("RUNNER_TEMP")))
-    routes, i = {}, None
-    result = {"repository": a.repo, "tag": a.tag, "commit": a.commit, "manifest_sha256": a.manifest, "published_at": release["published_at"], "target": target, "mise": pins.MISE_VERSION,
-              "settings": "none of the client's settings changed", "routes": routes}
+    def try_route(name, route):
+        routes[name] = {"state": "failed", "why": "the verification ended while this ran"}
+        try:
+            routes[name] = route()
+        except Exception as e:
+            routes[name] = {"state": "failed", "why": github.words(e)}
     try:
-        runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
-        i = Install(a, scratch, release, say)
-        for name, route in (("by hand", i.by_hand), ("mise, fixed version", i.pinned), ("mise, no version", lambda: i.unpinned(a.waive_age))):
-            routes[name] = tried(route) if name == "by hand" or i.trusted else {"state": "not run", "why": "no download was found to be the kept archive, so there is nothing to compare with"}
-        result["verdict"] = verdict(routes)
-    except Refused as e:
-        result.update(verdict="failed", failure=str(e))
-        raise
+        require(not a.waive_age or documented.may_waive(a.repo), "the age limit is not waived for %s" % a.repo)
+        require(not [k for k in os.environ if re.search(r"TOKEN|SECRET|PASSWORD", k) and os.environ[k]], "the environment has a token; public files are fetched without one")
+        target = result["target"] = host_target()
+        with open(os.path.join(evidence, "commands.txt"), "w", encoding="utf-8") as log:
+            def say(what, text):
+                log.write("== %s\n%s\n" % (what, text.rstrip()))
+                log.flush()
+            release = json.loads(read_text(a.state_of_release))
+            require((release.get("tag"), release.get("commit")) == (a.tag, a.commit) and release["digests"]["SHA256SUMS"] == a.manifest, "%s is about another release" % a.state_of_release)
+            result["published_at"] = release["published_at"]
+            package.check_source(a.source, a.commit)
+            mise = os.path.join(a.tools, "mise")
+            fetch(pins.MISE[target][:1], pins.MISE[target][1], mise, os.path.join(evidence, "acquisitions.jsonl"))
+            os.chmod(mise, 0o755)
+            runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
+            scratch = os.path.realpath(tempfile.mkdtemp(prefix="shisan-published-", dir=os.environ.get("RUNNER_TEMP")))
+            i = Install(a, scratch, release, say)
+            try_route("by hand", i.by_hand)
+            for name, route in (("mise, fixed version", i.pinned), ("mise, no version", lambda: i.unpinned(a.waive_age))):
+                if i.trusted:
+                    try_route(name, route)
+                else:
+                    routes[name]["why"] = "no download was found to be the kept archive, so there is nothing to compare with"
+            result["verdict"] = verdict(routes, i.wanted())
+    except Exception as e:
+        result["failure"] = github.words(e)
+        if not i:
+            # What kept every route from being tried is the reason of each.
+            for r in routes.values():
+                r["why"] = result["failure"]
+        raise Refused(result["failure"]) from e
     finally:
         if i and i.waived:
             # Used, and not merely allowed: mise may have needed no waiver.
-            result["settings"] = "%s for one command: %s" % (WAIVED, routes.get("mise, no version", {"state": "failed"})["state"])
-        log.close()
+            result["settings"] = "%s for one command: %s" % (WAIVED, routes["mise, no version"]["state"])
         write_json(os.path.join(evidence, "public.json"), result)
-        shutil.rmtree(scratch, ignore_errors=True)
+        if scratch:
+            shutil.rmtree(scratch, ignore_errors=True)
     return result
 
 
