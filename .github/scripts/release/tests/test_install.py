@@ -18,6 +18,7 @@ import verify
 from common import TARGETS, Refused, host_target, read_text, sha256_file, write_text
 from test_published import HELD
 
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../..")
 TAG, VERSION, REPO = "v1.0.0", "1.0.0", "o/r"
 PROGRAM = '#!/bin/sh\n[ "$1" = --version ] || exit 9\necho x >> "$HOME/ran"\necho "shisan 1.0.0"\n'
 
@@ -83,6 +84,26 @@ class ByHand(Case):
     def test_a_good_release(self):
         result = self.install.by_hand()
         self.assertEqual((result["state"], len(self.ran())), ("passed", 1))
+
+    def guide(self):
+        """The commands of docs/installation.md at this commit, with a curl that copies what the release would serve."""
+        blocks = documented.commands(read_text(os.path.join(ROOT, documented.BY_HAND[0])), documented.BY_HAND[1])
+        curl = 'curl() { [ "$1" = -fLO ] && case $2 in https://github.com/%s/releases/download/%s/*) cp "%s/${2##*/}" .;; *) return 22;; esac; }\n' % (documented.REPOSITORY, TAG, os.path.join(self.dir, "served"))
+        return [curl + blocks[0]] + blocks[1:]
+
+    def test_the_guide_itself(self):
+        self.blocks = self.guide()
+        self.assertEqual((self.install.by_hand()["state"], len(self.ran())), ("passed", 1))
+
+    def test_the_guide_stops_at_another_archive_and_at_an_existing_directory(self):
+        self.blocks = self.guide()
+        with open(os.path.join(self.dir, "served", self.name), "ab") as f:
+            f.write(b"x")
+        self.refused("the documented commands ended with status 1", self.install.by_hand, unpacked=0)
+        self.setUp()
+        self.blocks = self.guide()
+        self.blocks[1] = 'mkdir -p "$directory"\n' + self.blocks[1]
+        self.refused("the documented commands ended with status 1", self.install.by_hand)
 
     def test_files_that_agree_with_each_other_but_are_not_the_kept_ones(self):
         self.assertNotEqual(self.release("served", PROGRAM, also=" changed"), self.kept)
