@@ -132,7 +132,7 @@ MANIFEST=$(shasum -a 256 < "$WORK/bundle/SHA256SUMS" | cut -d' ' -f1) && echo "$
 echo "MANIFEST=$MANIFEST" >> "$WORK/values"
 ```
 
-The first line matters only when you come here again after another run of step 5: it moves away what was downloaded before.
+The first line does something only when you come here again after another run of step 5. It moves away what was downloaded before.
 
 The bundle is the trusted copy: it comes from the run and not from the release. Its three archives and `SHA256SUMS` are what the release has to hold, and the checksum of `SHA256SUMS` is what the public files are measured by later. The run prints it in its summary as well. Keep the directory `$WORK` somewhere safe before you go on.
 
@@ -254,7 +254,7 @@ The tag and `COMMIT` stay: the source comes from the tag, the scripts from `main
 
 ### A new tested record
 
-This builds and checks the tag once more, with the scripts of `TOOLING`. It attaches nothing. It needs the tag, and `TOOLING` has to be the commit of `main`: if `main` has moved, [take its scripts](#take-the-scripts-of-main) first.
+This builds and checks the tag once more, with the scripts of `TOOLING`, and attaches nothing. The tag has to exist, and `TOOLING` has to be the commit of `main`. If `main` has moved, [take its scripts](#take-the-scripts-of-main) first.
 
 ```sh
 AGAIN=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f release_tag="$TAG" \
