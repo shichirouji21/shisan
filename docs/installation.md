@@ -1,6 +1,6 @@
 # Installation
 
-Shisan can be installed with mise, from a release archive or with Nix.
+Shisan can be installed with mise, from a release archive or with Nix. This page shows how, on which systems, and what an archive holds.
 
 Releases from v1.0.0 on carry an archive for each supported system. The commands for mise and for installing by hand work once the version is on the [releases page](https://github.com/shichirouji21/shisan/releases). Nix needs no release.
 

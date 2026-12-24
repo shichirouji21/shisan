@@ -169,7 +169,7 @@ Read the log first, and write down what failed. A failed check is looked into an
 
 **The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
 
-**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. If it was cancelled or its runner was lost, the log may lack that; the first command below shows it. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, look at the release once more:
+**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. If it was cancelled, ran out of time or lost its runner, the log may lack that. Wait until the run has ended, because until then it can still write. The first command below then shows the files. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, look at the release once more:
 
 ```sh
 gh release view "$TAG" -R "$REPO" --json isDraft,assets --jq '.isDraft, (.assets[] | "\(.digest) \(.name)")'
