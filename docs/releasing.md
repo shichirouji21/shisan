@@ -46,7 +46,13 @@ ATTEMPT=$(gh run view "$CANDIDATE" -R "$REPO" --json attempt --jq .attempt)
 gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
 ```
 
-`collection.json` holds the receipts: the checksum of every file in each tested archive, and every check that ran. GitHub keeps it for 90 days. If it is gone, use the copy that was kept with the handoff, or start a new candidate run with `gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build`.
+`collection.json` holds the receipts: the checksum of every file in each tested archive, and every check that ran. GitHub keeps it for 90 days. If it is gone, use the copy that was kept with the handoff. Or start a new candidate run, and when it has succeeded, run the commands above again:
+
+```sh
+gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING"
+```
+
+This run refuses to build when `main` is no longer the commit of the release. Before the tag the release then starts again with the new commit. After the tag, make [a new tested record](#a-new-tested-record) instead.
 
 ## 3. Tag the commit
 
@@ -108,6 +114,8 @@ MANIFEST=$(shasum -a 256 < "$WORK/bundle/SHA256SUMS" | cut -d' ' -f1) && echo "$
 echo "MANIFEST=$MANIFEST" >> "$WORK/values"
 ```
 
+If you come here a second time, after another run of step 5, first rename `bundle` and `attached` in the directory `WORK`: `gh` does not overwrite what it downloaded before.
+
 The bundle is the trusted copy: it comes from the run and not from the release. Its three archives and `SHA256SUMS` are what the release has to hold, and the checksum of `SHA256SUMS` is what the public files are measured by later. The run prints it in its summary as well. Keep the directory `$WORK` somewhere safe before you go on.
 
 Compare the archives with the tested candidate, file by file, and then the draft with the bundle:
@@ -155,17 +163,17 @@ The run also ends green when a command could not be tried as written, so read th
 
 ## 9. A day later: the mise command without a version
 
-The person who released is responsible for this too. After the time that step 8 named, run step 8 again, with the same values. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
+The person who released is responsible for this too. After the time that step 8 named, run step 8 again, with the same values. If `main` has moved since, [take its scripts](#when-a-step-fails) first. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
 
 ## When a step fails
 
 Read the log first, and write down what failed. A failed check is looked into and not run again until it passes.
 
-**Before the tag (steps 1 and 2).** Nothing has happened. Correct the cause in a pull request, and start again with the new commit.
+**Before the tag (steps 1 and 2).** Nothing has happened. Correct the cause in a pull request, and start again with the new commit and another directory for `WORK`.
 
 **A push or a `gh` command ended without a clear answer.** It may have worked. Look before you repeat it: `git ls-remote --tags origin` for the tag, `gh release list` for the draft, the Actions page for a run.
 
-**A run failed, and the log shows that a runner or a download host was the cause.** Run it again as a whole, once: `gh run rerun "$ATTACH" -R "$REPO"`. Do not use `--failed`: the archives of a release come from one attempt, and the collection refuses anything else. If the same step fails again, stop and find out why.
+**A run failed, and the log shows that a runner or a download host was the cause.** Run it again as a whole, once: `gh run rerun "$ATTACH" -R "$REPO"`, or with the number of the run that failed. Do not use `--failed`: the archives of a release come from one attempt, and the collection refuses anything else. If the same step fails again, stop and find out why.
 
 **The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
 
@@ -193,10 +201,20 @@ done
   done
   ```
 
-  If the tools differ, that explains it, and a new candidate run on the same commit tests the new program: start it as in step 2, then compare again with `--tested` for both records. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
+  If the tools differ, that explains it. Make [a new tested record](#a-new-tested-record), which tests the new program, and compare again with both records. The files stay in the draft meanwhile. If the new record has yet another program, empty the draft and run step 5 again. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
+- *Only `licenses/sources/release-scripts.tar`.* The record is from before a change of the scripts. Make [a new tested record](#a-new-tested-record), and compare with that one alone.
 - *Another file.* An input changed that should be fixed by the commit. Find out which.
 
-**The workflow or its scripts have a defect.** Correct them on `main` with a reviewed pull request, and set `TOOLING` to the new commit of `main`. The tag stays: the source comes from the tag, the scripts from `main`. Then go on with step 5, with an empty draft.
+**The workflow or its scripts have a defect, or `main` has moved for another reason.** Steps 5 and 8 run the scripts of `main` and refuse to start when `TOOLING` is another commit. Correct a defect on `main` with a reviewed pull request. If `main` has moved without you, read first what changed below `.github`. Then take the scripts of `main`:
+
+```sh
+git fetch origin && git checkout --detach origin/main && TOOLING=$(git rev-parse HEAD) && echo "$TOOLING"
+```
+
+The tag and `COMMIT` stay: the source comes from the tag, the scripts from `main`.
+
+- *Before the publication* the candidate's record does not count any more, because every archive holds the scripts that made it. Make [a new tested record](#a-new-tested-record). Then go on with step 4 if there is no draft yet, otherwise with step 5 and an empty draft.
+- *After the publication* no archive is built any more. Go on with step 8.
 
 **The tagged commit has a defect.** A tag is not moved. Leave the draft unpublished, and release the correction under the next version.
 
@@ -204,8 +222,30 @@ done
 
 **Step 8 fails after the publication.** The published files stay as they are.
 
-- If the verification itself has a defect, correct it on `main`, set `TOOLING`, and run step 8 again.
+- If the verification itself has a defect, correct it on `main`, take the scripts of `main` as above, and run step 8 again.
 - If an archive or a documented command does not work, say so at once in the release notes, the README and [Installation](installation.md): what does not work, on which system, and what to do instead. Correct it in the next version.
+
+### A new tested record
+
+This builds and checks the tag once more, with the scripts of `TOOLING`. It attaches nothing. The new run takes the place of the candidate, and the old record stays beside it:
+
+```sh
+mv "$WORK/candidate" "$WORK/candidate-$CANDIDATE"
+CANDIDATE=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f release_tag="$TAG" \
+  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" | grep -oE '[0-9]+$') && echo "$CANDIDATE"
+```
+
+```sh
+gh run watch "$CANDIDATE" -R "$REPO" --exit-status
+```
+
+```sh
+ATTEMPT=$(gh run view "$CANDIDATE" -R "$REPO" --json attempt --jq .attempt)
+gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
+for name in TOOLING CANDIDATE; do eval "echo $name=\$$name"; done >> "$WORK/values"
+```
+
+Step 6 now compares with this record. If the scripts have not changed, give it the old one as well, with a second `--tested`: then a file that changed between the two shows too. If they have changed, leave the old one out. It stays the evidence of what was tested before, and it belongs to the handoff.
 
 ## Rehearsing
 

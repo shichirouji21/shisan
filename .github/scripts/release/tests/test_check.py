@@ -4,6 +4,7 @@ receipt together. A call that is gone shows here and not only in a hosted run.""
 import argparse
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -73,6 +74,19 @@ class Check(Case):
     def test_without_the_live_checks_there_is_no_receipt(self):
         self.a.no_live = True
         self.assertIsNone(self.check(self.record))
+
+
+class Failure(Case):
+    def test_every_failure_of_the_command_is_written_down(self):
+        for error in (Refused("made to fail"), KeyError("x"), subprocess.TimeoutExpired(["suite"], 600)):
+            def fails(*_a):
+                raise error
+            evidence = os.path.join(self.dir, "evidence " + type(error).__name__)
+            argv = ["check.py"] + ["--%s=x" % n for n in ("archive", "source", "source-sha", "tooling-sha", "tag", "build", "run")] + ["--state=candidate", "--evidence=" + evidence]
+            with self.subTest(error), mock.patch.object(check, "check", fails), mock.patch.object(sys, "argv", argv), self.assertRaises((SystemExit, KeyError, subprocess.TimeoutExpired)):
+                check.main()
+            text = read_text(os.path.join(evidence, "failure.txt"))
+            self.assertIn("made to fail" if isinstance(error, Refused) else type(error).__name__ + ": ", text)
 
 
 class Package(Case):

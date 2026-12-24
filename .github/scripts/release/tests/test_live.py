@@ -4,9 +4,11 @@ import os
 import re
 import tempfile
 import unittest
+from unittest import mock
 
 import live
-from common import Refused, read_text
+import verify
+from common import Refused, read_text, write_text
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../..")
 AMOUNTS = {"BTC": "0", "ETH": "unavailable", "SOL": "unavailable", "ADA": "0", "DOT": "0", "ATOM": "0", "ALGO": "0", "AVAX": "100"}
@@ -188,6 +190,50 @@ class Runs(unittest.TestCase):
         end, started, _pauses, _asked, evidence = self.run_with(("nonsense", "", "", ""))
         self.assertIn("no table", end)
         self.assertEqual((len(started), evidence["wrong"][0][0]), (1, "DEFECT"))
+
+
+class Ends(unittest.TestCase):
+    """Real processes in the place of the program. However a run ends, live.json has the run and names the fault."""
+
+    def ends(self, script, limit=60, **more):
+        with tempfile.TemporaryDirectory() as d:
+            program, evidence = os.path.join(d, "tree", verify.PROGRAM), os.path.join(d, "live.json")
+            write_text(program, "#!/bin/sh\n" + script)
+            os.chmod(program, 0o755)
+            with mock.patch.object(live, "LIMIT", limit), self.assertRaises(Exception) as e:
+                live.check(os.path.join(d, "tree"), ROOT, d, evidence, **dict({"probe": lambda _h: True, "sleep": lambda _s: None}, **more))
+            return e.exception, json.loads(read_text(evidence))
+
+    def test_a_program_that_hangs_is_a_defect(self):
+        error, evidence = self.ends("exec /bin/sleep 30\n", limit=1)
+        self.assertIsInstance(error, Refused)
+        self.assertEqual(evidence["wrong"], [["DEFECT", "no certificates: the program had not ended after 1 s"]])
+        self.assertIn("DEFECT: no certificates: the program had not ended after 1 s", str(error))
+        self.assertEqual([(r["run"], r["exit"], r["seconds"] >= 1) for r in evidence["runs"]], [("no certificates", None, True)])
+
+    def test_bytes_that_are_not_UTF_8_are_a_defect(self):
+        for where in ("", " >&2"):
+            with self.subTest(where):
+                error, evidence = self.ends("printf 'ab\\377'%s\n" % where)
+                self.assertIsInstance(error, Refused)
+                self.assertEqual(evidence["wrong"], [["DEFECT", "no certificates: the program printed bytes that are not UTF-8, the first at 2"]])
+                self.assertEqual([r["run"] for r in evidence["runs"]], ["no certificates"])
+
+    def test_an_error_of_the_check_itself_says_nothing_about_the_program(self):
+        def broken(*_a):
+            raise KeyError("x")
+        error, evidence = self.ends("", start=broken)
+        self.assertIsInstance(error, KeyError)
+        self.assertEqual(evidence["wrong"], [["UNUSABLE", "the check itself failed: KeyError: 'x'"]])
+        self.assertEqual([r["run"] for r in evidence["runs"]], ["no certificates"])
+
+    def test_an_interruption_leaves_no_empty_list_of_faults(self):
+        def stopped(*_a):
+            raise KeyboardInterrupt()
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(KeyboardInterrupt):
+                live.check("/tree", ROOT, d, os.path.join(d, "live.json"), stopped)
+            self.assertEqual(json.loads(read_text(os.path.join(d, "live.json")))["wrong"], [["UNUSABLE", "the check did not run to its end"]])
 
 
 class Source(unittest.TestCase):

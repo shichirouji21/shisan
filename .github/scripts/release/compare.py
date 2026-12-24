@@ -2,8 +2,9 @@
 
   python3 compare.py --tested COLLECTION_JSON [--tested ...] --bundle DIR --tag vX.Y.Z
 
-COLLECTION_JSON is the record of a run that built and checked the same commit (collection.json); its receipts have the
-checksum of every file of each archive. The rule, for each target:
+COLLECTION_JSON is the record of a run that built and checked the same commit with the same scripts (collection.json);
+its receipts have the checksum of every file of each archive. An archive holds the scripts that made it, so a record from
+before a correction of the scripts does not fit. The rule, for each target:
 
   bin/shisan                   equal to the program of one of the tested runs
   licenses/BUILD-INFO.json     may differ: it records its own build, and says that it is of this commit

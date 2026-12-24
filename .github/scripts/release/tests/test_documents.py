@@ -84,8 +84,8 @@ class Documents(unittest.TestCase):
 
 class Clean(unittest.TestCase):
     def test_the_documented_commands_leave_a_checkout_that_they_accept(self):
-        """The guides call the scripts with a plain python3, which writes __pycache__ beside them. package.py and check.py
-        refuse a checkout with files that git does not know."""
+        """The guides call the scripts with a plain python3. Most write __pycache__ beside them, Apple's does not.
+        package.py and check.py refuse a checkout with files that git does not know."""
         with tempfile.TemporaryDirectory() as d:
             scripts = ".github/scripts/release"
             os.makedirs(os.path.join(d, scripts))
@@ -99,7 +99,8 @@ class Clean(unittest.TestCase):
             git("commit", "-q", "-m", "x")
             plain = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
             subprocess.run([sys.executable, os.path.join(d, scripts, "package.py"), "--help"], env=plain, stdout=subprocess.PIPE, check=True)
-            self.assertTrue(os.listdir(os.path.join(d, scripts, "__pycache__")), "python3 wrote nothing, so this shows nothing")
+            # What the others write, whatever this one does.
+            write_text(os.path.join(d, scripts, "__pycache__/common.cpython-313.pyc"), "x")
             package.check_source(d, git("rev-parse", "HEAD"))
             write_text(os.path.join(d, scripts, "more.py"), "")
             with self.assertRaises(Refused):

@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -92,6 +93,39 @@ class Decide(unittest.TestCase):
         self.assertIs(preflight.read({})["waive_age"], False)
         with self.assertRaises(Refused):
             preflight.read({"INPUT_WAIVE_AGE": "yes"})
+
+
+class Procedure(unittest.TestCase):
+    """The commands of docs/releasing.md that start a run, put to the decision that this run would make."""
+
+    decide = Decide.decide
+    NAMES = {"action": "action", "release_tag": "tag", "expected_source_sha": "source", "expected_tooling_sha": "tooling", "expected_manifest_sha256": "manifest"}
+
+    def setUp(self):
+        self.commands = [text for page, _heading, _language, text in documented.blocks(Versions.ROOT) if page == "docs/releasing.md" and "gh workflow run" in text]
+        self.candidate, self.attach, self.verify, self.again = self.commands
+
+    def start(self, command, main, tooling):
+        """The run that a publisher starts whose values are COMMIT=TAGGED and TOOLING=tooling, while `main` is there."""
+        self.assertIn(" --ref main ", command)
+        values = {"$TAG": "v1.0.0", "$COMMIT": TAGGED, "$TOOLING": tooling, "$MANIFEST": KEPT}
+        given = {self.NAMES[name]: values.get(value, value) for name, value in re.findall(r'-f (\w+)="?([$\w.-]+)"?', command)}
+        self.assertEqual(len(given), command.count(" -f "))
+        d = self.decide(dict(given, sha=main))
+        return d["mode"], d["state"], d["source_sha"], d["tooling_sha"]
+
+    def test_with_main_at_the_commit_of_the_release(self):
+        self.assertEqual([self.start(c, TAGGED, TAGGED) for c in self.commands],
+                         [("build", "candidate", TAGGED, TAGGED), ("build-and-attach", "tagged", TAGGED, TAGGED), ("verify-published", "tagged", TAGGED, TAGGED), ("build", "tagged", TAGGED, TAGGED)])
+
+    def test_after_main_has_moved_the_source_is_still_that_of_the_tag(self):
+        for command, mode in ((self.attach, "build-and-attach"), (self.verify, "verify-published"), (self.again, "build")):
+            self.assertEqual(self.start(command, HEAD, HEAD), (mode, "tagged", TAGGED, HEAD))
+
+    def test_no_command_builds_or_checks_something_else_when_main_has_moved(self):
+        for command, tooling in [(c, TAGGED) for c in self.commands] + [(self.candidate, HEAD)]:
+            with self.subTest(command=command[:120], tooling=tooling), self.assertRaises(Refused):
+                self.start(command, HEAD, tooling)
 
 
 class Versions(unittest.TestCase):

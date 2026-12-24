@@ -22,6 +22,7 @@ import verify
 from common import Refused, read_text, require, write_json
 
 PAUSE = 5
+LIMIT = 60  # seconds; the program ends itself after half a minute
 CURRENCY = "DKK"
 
 # Host, its name in the program's output, and the coin that is read from it. tests/test_live.py holds these and the
@@ -209,13 +210,19 @@ def curl_reaches(host):
 
 
 def start(program, env, arguments):
-    p = subprocess.run(["/usr/bin/env", "-i"] + ["%s=%s" % kv for kv in sorted(env.items())] + [program] + arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-    return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+    """One run of the program. That it hangs or prints something else than text is its own fault, and no error of this check."""
+    try:
+        p = subprocess.run(["/usr/bin/env", "-i"] + ["%s=%s" % kv for kv in sorted(env.items())] + [program] + arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT)
+        return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+    except subprocess.TimeoutExpired:
+        raise Refused("the program had not ended after %d s" % LIMIT)
+    except UnicodeDecodeError as e:
+        raise Refused("the program printed bytes that are not UTF-8, the first at %d" % e.start)
 
 
 def check(tree, checkout, scratch, evidence, start=start, probe=curl_reaches, sleep=time.sleep):
-    """The four runs on this machine. The evidence is written whatever they show; it has classes and the program's own
-    words, and no amounts."""
+    """The four runs on this machine. The evidence is written whatever they show and names what is wrong, a run that did
+    not end too; it has classes and the program's own words, and no amounts."""
     program = os.path.join(tree, verify.PROGRAM)
     one = runtime.Scene(scratch, "live-one-price", runtime.ONE_PRICE)
     every = runtime.Scene(scratch, "live-every-host", read_text(os.path.join(checkout, "config.example.toml")))
@@ -223,24 +230,30 @@ def check(tree, checkout, scratch, evidence, start=start, probe=curl_reaches, sl
             "another CA": (dict(one.env, SSL_CERT_FILE=runtime.OTHER_CA), []),
             "the system's CA": (one.env, []),
             "every host": (every.env, ["--currency", CURRENCY])}
-    observed, record, probes = {}, {"runs": [], "probes": {}, "wrong": []}, {}
+    observed, record, probes = {}, {"runs": [], "probes": {}, "wrong": [("UNUSABLE", "the check did not run to its end")]}, {}
     try:
         for number, name in enumerate(RUNS):
             if number:
                 sleep(PAUSE)
             env, arguments = runs[name]
             began = time.time()
-            status, output, errors = start(program, env, arguments)
-            entry = {"run": name, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(began)), "seconds": round(time.time() - began, 1), "exit": status}
+            entry = {"run": name, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(began)), "seconds": None, "exit": None}
             record["runs"].append(entry)
-            observed[name] = observe(status, output, errors)
+            try:
+                entry["exit"], output, errors = start(program, env, arguments)
+            finally:
+                entry["seconds"] = round(time.time() - began, 1)
+            observed[name] = observe(entry["exit"], output, errors)
             entry["hosts"] = {h: {"class": k, "words": w} for h, (k, w) in observed[name].items() if k != NOT_ASKED}
         for host in to_ask(observed):
             probes[host] = record["probes"][host] = probe(host)
         record["hosts"] = {h: o[0] for h, o in reach(observed).items()}
         record["wrong"] = judge(observed, probes)
     except Refused as e:
-        record["wrong"] = [("DEFECT", str(e))]
+        # Only the program can cause these: `observe` and `start` refuse what it did.
+        record["wrong"] = [("DEFECT", "%s: %s" % (record["runs"][-1]["run"], e))]
+    except Exception as e:
+        record["wrong"] = [("UNUSABLE", "the check itself failed: %s: %s" % (type(e).__name__, e))]
         raise
     finally:
         write_json(evidence, record)

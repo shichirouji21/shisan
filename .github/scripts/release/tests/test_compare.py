@@ -22,10 +22,10 @@ class Compare(unittest.TestCase):
         self.bundle, self.collection = self.run_of("first")
         self.said = []
 
-    def run_of(self, name, program=None, notice=None, more=None):
+    def run_of(self, name, tooling=test_collect.TOOLING, **how):
         base = os.path.join(self.dir, name)
-        test_collect.make_input(base + "/in", program=program, notice=notice, more=more)
-        return base + "/bundle", collect.collect(base + "/in", base + "/bundle", base + "/evidence", test_collect.EXPECTED, test_collect.examine)
+        test_collect.make_input(base + "/in", tooling=tooling, **how)
+        return base + "/bundle", collect.collect(base + "/in", base + "/bundle", base + "/evidence", dict(test_collect.EXPECTED, tooling_sha=tooling), test_collect.examine)
 
     def compare(self, bundle, *collections, tag="v1.0.0"):
         compare.compare(bundle, tag, list(collections), self.said.append)
@@ -52,6 +52,20 @@ class Compare(unittest.TestCase):
         bundle, collection = self.run_of("second", notice=b"another notice")
         self.refused("licenses/NOTICE.md is ", bundle, self.collection)
         self.refused("licenses/NOTICE.md is ", bundle, self.collection, collection)
+
+    def test_after_a_correction_of_the_scripts_only_a_record_with_the_new_ones_counts(self):
+        """One tag, first with the scripts that had a defect, then with the corrected ones. An archive holds its scripts, so
+        the record from before does not fit any more, and docs/releasing.md has a new one made."""
+        corrected = "e" * 40
+        _bundle, new = self.run_of("tested again", tooling=corrected, build=2)
+        attached, _record = self.run_of("attached", tooling=corrected, build=3)
+        for records in ((self.collection,), (self.collection, new)):
+            with self.assertRaises(Refused) as e:
+                self.compare(attached, *records)
+            reasons = str(e.exception).splitlines()[1:]
+            self.assertEqual([r.split(" is ")[0] for r in reasons], ["%s: licenses/sources/%s" % (t, package.TOOLING) for t in TARGETS])
+        self.compare(attached, new)
+        self.refused("is a program that was not tested", self.run_of("another", tooling=corrected, program=b"another build")[0], new)
 
     def test_refuses_a_file_more_or_less(self):
         bundle, collection = self.run_of("second", more=b"x")

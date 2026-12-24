@@ -126,9 +126,11 @@ def main():
             print("%s  %s" % (receipt["sha256"], receipt["archive"]))
         else:
             print("without the live checks this is no receipt")
-    except Refused as e:
-        write_text(os.path.join(evidence, "failure.txt"), "%s\n" % e)
-        sys.exit("check: %s" % e)
+    except Exception as e:
+        write_text(os.path.join(evidence, "failure.txt"), "%s\n" % (e if isinstance(e, Refused) else "%s: %s" % (type(e).__name__, e)))
+        if isinstance(e, Refused):
+            sys.exit("check: %s" % e)
+        raise
 
 
 if __name__ == "__main__":

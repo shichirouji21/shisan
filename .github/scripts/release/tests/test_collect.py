@@ -42,12 +42,12 @@ def examine(path, target):
 EXPECTED = {"tag": "v1.0.0", "state": "candidate", "source_sha": SOURCE, "tooling_sha": TOOLING, "run": RUN}
 
 
-def make_archive(path, target, program=None, notice=None, more=None):
-    files = {verify.PROGRAM: (program or b"p") + target.encode(), "licenses/NOTICE.md": notice or b"n",
-             package.RECORD: json.dumps({"target": target, "source_sha": SOURCE, "tooling_sha": TOOLING, "tools": TOOLS[target.split("-")[0]]}).encode()}
+def make_archive(path, target, program=None, notice=None, more=None, tooling=TOOLING, build=1):
+    files = {verify.PROGRAM: (program or b"p") + target.encode(), "licenses/NOTICE.md": notice or b"n", "licenses/sources/" + package.TOOLING: ("the scripts of " + tooling).encode(),
+             package.RECORD: json.dumps({"target": target, "build": build, "source_sha": SOURCE, "tooling_sha": tooling, "tools": TOOLS[target.split("-")[0]]}).encode()}
     files.update({"licenses/MORE": more} if more else {})
     with tarfile.open(path, "w:gz", format=tarfile.USTAR_FORMAT) as t:
-        for name in ("bin", "licenses"):
+        for name in ("bin", "licenses", "licenses/sources"):
             info = tarfile.TarInfo(name)
             info.type, info.mode = tarfile.DIRTYPE, 0o755
             t.addfile(info)
@@ -65,7 +65,7 @@ def make_input(directory, **how):
         name = package.asset_name("v1.0.0", target)
         path = os.path.join(directory, target, name)
         members = make_archive(path, target, **how)
-        receipt = dict(copy.deepcopy(EXPECTED), product="shisan", target=target, archive=name, sha256=sha256_file(path), members=members,
+        receipt = dict(copy.deepcopy(EXPECTED), tooling_sha=how.get("tooling", TOOLING), product="shisan", target=target, archive=name, sha256=sha256_file(path), members=members,
                        tools=TOOLS[target.split("-")[0]], checks=checks(target))
         with open(path + ".receipt.json", "w") as f:
             json.dump(receipt, f)
