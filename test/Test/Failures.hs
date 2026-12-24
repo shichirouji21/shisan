@@ -18,10 +18,18 @@ import qualified Test.Synthetic as Synthetic
 -- | Each coin's table on its own.
 configured :: [(Text, [Text])]
 configured =
-  [ ("BTC", ["address = \"" <> Synthetic.btcSegwit <> "\""])
-  , ("ATOM", ["address = \"" <> Synthetic.atom <> "\""])
+  [ ("BTC", [address Synthetic.btcSegwit])
+  , ("ETH", [address Synthetic.eth, "staked_principal = \"2.1\""])
+  , ("SOL", [address Synthetic.sol, "staked_principal = \"15.00312748\""])
+  , ("ADA", [address Synthetic.adaBase])
+  , ("DOT", [address Synthetic.dot])
+  , ("ATOM", [address Synthetic.atom])
+  , ("ALGO", [address Synthetic.algo])
   , ("AVAX", ["manual_amount = \"100\"", "manual_rewards = \"1\""])
   ]
+
+  where
+    address a = "address = \"" <> a <> "\""
 
 wholeConfiguration :: ByteString
 wholeConfiguration = tables (map fst configured)
@@ -68,11 +76,19 @@ tests =
         assertBool "the coin makes requests" (not (null requests))
       forM_ (zip [1 :: Int ..] requests) $ \(i, request) -> forM_ failures $ \(how, failure) -> do
         o <- runWith (instead ordinary [((== request), failure)]) config args
-        incomplete (show i <> ", " <> how) o
-        assertContains (name <> ": ") (out o)
+        if holdingOnly name request && args == ["--rewards"]
+          then code o @?= 0
+          else do
+            incomplete (show i <> ", " <> how) o
+            assertContains (name <> ": ") (out o)
+
+    -- The one exemption: the exit queue of the ETH staking pool. What is in it
+    -- has left the staking position, so it is part of the holding and never
+    -- of the reward.
+    holdingOnly name request = name == "ETH" && maybe False (T.isInfixOf "ca11bde05977b3631167028862be2a173976ca11" . T.pack . show) (payload request)
 
     incomplete how o = do
       unless (code o == 3) $ assertFailure (how <> ": exit status " <> show (code o) <> "\n" <> T.unpack (out o))
       let totals = [l | l <- T.lines (out o), "total" `T.isInfixOf` l]
       assertBool (how <> ": the total line is not marked:\n" <> T.unpack (out o)) (any ("INCOMPLETE" `T.isInfixOf`) totals)
-      assertContains "unavailable" (out o)
+      assertBool (how <> ": no figure is marked") (any (`T.isInfixOf` out o) ["unavailable", "partial"])

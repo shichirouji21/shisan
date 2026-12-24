@@ -5,6 +5,7 @@ import Control.Monad (unless)
 import Control.Monad.Trans.Except (runExceptT)
 import Data.Aeson (Value, withObject, withScientific, (.:))
 import Data.Aeson.Types (Parser, explicitParseField)
+import Data.List.NonEmpty (NonEmpty (..))
 
 import Shisan.Address (BtcAddress, btcText)
 import Shisan.Decimal (naturalFromNumber)
@@ -23,7 +24,7 @@ readBitcoin fetch address = either (unread . Failed Mempool) id <$> runExceptT r
       unless (funded confirmed >= spent confirmed) malformed
       pure
         Position
-          { parts = [counted (funded confirmed - spent confirmed)]
+          { parts = counted (funded confirmed - spent confirmed) :| []
           , reward = NotApplicable
           , notes = ["unconfirmed transactions are not counted yet" | funded pending /= 0 || spent pending /= 0]
           }

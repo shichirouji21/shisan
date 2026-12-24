@@ -65,9 +65,10 @@ data Limits = Limits
   , bodyBytes :: !Int
   }
 
--- | Ten seconds and four megabytes.
+-- | Fourteen seconds, so that a second attempt still fits into the time limit
+-- of a run, and four megabytes.
 defaultLimits :: Limits
-defaultLimits = Limits 10_000_000 4_194_304
+defaultLimits = Limits 14_000_000 4_194_304
 
 -- | Where a CA bundle is looked for: the file named by @SSL_CERT_FILE@, and
 -- only that one when it is set; otherwise the usual system files.

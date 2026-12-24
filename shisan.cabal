@@ -19,7 +19,7 @@ tested-with:        GHC == 9.10.3
 
 common shared
   default-language:   GHC2021
-  default-extensions: DerivingStrategies LambdaCase OverloadedStrings
+  default-extensions: DerivingStrategies LambdaCase OverloadedStrings ViewPatterns
   ghc-options:        -Wall -Wcompat -Wincomplete-uni-patterns -Wincomplete-record-updates
                       -Wredundant-constraints -Wunused-packages
   build-depends:      base >=4.20 && <5
@@ -28,12 +28,19 @@ library
   import:           shared
   hs-source-dirs:   src
   exposed-modules:
+    Shisan.Abi
     Shisan.Address
     Shisan.App
     Shisan.Base58
     Shisan.Bech32
+    Shisan.Bytes
+    Shisan.Chain.Algorand
     Shisan.Chain.Bitcoin
+    Shisan.Chain.Cardano
     Shisan.Chain.Cosmos
+    Shisan.Chain.Ethereum
+    Shisan.Chain.Polkadot
+    Shisan.Chain.Solana
     Shisan.Cli
     Shisan.Config
     Shisan.Decimal
@@ -44,6 +51,7 @@ library
     Shisan.Render
     Shisan.Report
     Shisan.Version
+    Shisan.XxHash
   other-modules:    Paths_shisan
   autogen-modules:  Paths_shisan
   c-sources:        cbits/terminal.c
@@ -81,19 +89,31 @@ test-suite shisan-test
   main-is:            Main.hs
   other-modules:
     Test.Address
+    Test.Algorand
     Test.App
     Test.Bitcoin
+    Test.Cardano
     Test.Cli
     Test.Config
     Test.Cosmos
     Test.Decimal
+    Test.Ethereum
     Test.Executable
     Test.Failures
+    Test.Fake.Algorand
+    Test.Fake.Cardano
+    Test.Fake.Ethereum
+    Test.Fake.Polkadot
+    Test.Fake.Solana
     Test.Http
     Test.Loopback
     Test.Market
+    Test.Network
+    Test.Bytes
+    Test.Polkadot
     Test.Render
     Test.Report
+    Test.Solana
     Test.Structure
     Test.Support
     Test.Synthetic

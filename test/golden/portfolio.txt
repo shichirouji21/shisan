@@ -1,14 +1,24 @@
-╭──────┬────────┬───────────┬───────────┬────────╮
-│ coin │ amount │ price USD │ value USD │ reward │
-├──────┼────────┼───────────┼───────────┼────────┤
-│ BTC  │   1.25 │ 50,000.00 │ 62,500.00 │    n/a │
-│ ATOM │ 16.967 │      4.00 │     67.87 │  0.078 │
-│ AVAX │    100 │     20.00 │  2,000.00 │      1 │
-├──────┴────────┴───────────┼───────────┼────────┤
-│ total                     │ 64,567.87 │        │
-╰───────────────────────────┴───────────┴────────╯
+╭──────┬──────────────┬───────────┬─────────────┬─────────╮
+│ coin │       amount │ price USD │   value USD │  reward │
+├──────┼──────────────┼───────────┼─────────────┼─────────┤
+│ BTC  │        1.25  │ 50,000.00 │  62,500.00  │    n/a  │
+│ ETH  │       10.65‡ │  3,000.00 │  31,950.00‡ │    0.1* │
+│ SOL  │ 17.00362748  │    200.00 │   3,400.73  │ 0.0005* │
+│ ADA  │        5.25  │      2.00 │      10.50  │   0.25  │
+│ DOT  │        21.3  │      5.00 │     106.50  │    0.3  │
+│ ATOM │      16.967  │      4.00 │      67.87  │  0.078  │
+│ ALGO │         601  │      3.00 │   1,803.00  │    120† │
+│ AVAX │         100  │     20.00 │   2,000.00  │      1  │
+├──────┴──────────────┴───────────┼─────────────┼─────────┤
+│ total                           │ 101,838.59‡ │         │
+╰─────────────────────────────────┴─────────────┴─────────╯
 
+- ETH: a pending exit is counted at its highest possible amount
 - ATOM: rewards in other denominations are outstanding too; they are not valued here
+- ALGO: a pool's reward token has accumulated too; it is not valued here
 - AVAX: priced as avax-avalanche, the only active coin with this symbol; set price_id = "avax-avalanche" to keep it so
+* computed from your staked_principal; it is only as right as that figure
+† counts a partial unstake as principal first; set staked_principal if you have withdrawn rewards
+‡ includes a pending exit at its highest possible amount
 Prices of 2026-12-24 07:00 UTC
 Powered by CoinPaprika

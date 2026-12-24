@@ -13,6 +13,7 @@ import Control.Exception (AsyncException (UserInterrupt), IOException, SomeExcep
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
 import Data.List (isPrefixOf)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -25,8 +26,13 @@ import System.IO (Handle, IOMode (ReadMode), stderr, stdout, withBinaryFile)
 import System.IO.Error (isDoesNotExistError)
 import qualified Data.Set as Set
 
+import Shisan.Chain.Algorand
 import Shisan.Chain.Bitcoin
+import Shisan.Chain.Cardano
 import Shisan.Chain.Cosmos
+import Shisan.Chain.Ethereum
+import Shisan.Chain.Polkadot
+import Shisan.Chain.Solana
 import Shisan.Cli
 import Shisan.Config
 import Shisan.Decimal (fromBaseUnits)
@@ -188,8 +194,12 @@ readPosition :: Monad m => Fetch m -> Entry -> m (Position Rational)
 readPosition fetch entry = case entrySource entry of
   Bitcoin address -> fmap (fromBaseUnits 8) <$> readBitcoin fetch address
   Cosmos address -> fmap (fromBaseUnits 6) <$> readCosmos fetch address
-  Manual held rewards _ -> pure (Position [counted held] (maybe NotApplicable rewarded rewards) [])
-  _ -> pure (unread (Unrecognised "this build cannot read this coin yet"))
+  Ethereum address principal -> fmap (fromBaseUnits 18) <$> readEthereum fetch address principal
+  Solana address accounts principal -> fmap (fromBaseUnits 9) <$> readSolana fetch address accounts principal
+  Cardano address -> fmap (fromBaseUnits 6) <$> readCardano fetch address
+  Polkadot address -> fmap (fromBaseUnits 10) <$> readPolkadot fetch address
+  Algorand address principal -> fmap (fromBaseUnits 6) <$> readAlgorand fetch address principal
+  Manual held rewards _ -> pure (Position (counted held :| []) (maybe NotApplicable rewarded rewards) [])
 
 -- | The provider that is named when a coin was not read in time.
 readsFrom :: Source -> Provider

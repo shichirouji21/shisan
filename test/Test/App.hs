@@ -3,6 +3,7 @@ module Test.App (tests) where
 
 import Control.Monad (forM_)
 import Data.Aeson (Value (..))
+import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
 import Data.IORef
 import Data.List (nub)
@@ -98,12 +99,20 @@ tests =
         (c, o) @?= (4, "")
         assertNoLeak e
         assertContains "internal error" e
+    , testCase "how many requests a run makes" $ do
+        o <- runWith ordinary wholeConfiguration []
+        [(p, length (filter ((== p) . provider) (asked o))) | p <- [minBound .. maxBound]]
+          -- Ethereum: the block, one batch, and seven for two exit tickets;
+          -- Algorand: the account, the registry, its box and two pools;
+          -- prices: one for each coin and a search for the one without price_id
+          @?= [(Mempool, 1), (CosmosHub, 4), (Koios, 1), (SolanaRpc, 2), (Nodely, 5), (EthereumRpc, 9), (PolkadotRpc, 2), (CoinPaprika, 9), (Frankfurter, 0)]
     , testCase "every request is on the list of read-only requests" $ do
         seen <- newIORef []
         forM_ [[], ["--rewards"], ["--currency", "DKK"]] $ \args -> do
           o <- runWith ordinary wholeConfiguration args
           modifyIORef seen (asked o <>)
         requests <- nub <$> readIORef seen
+        assertBool "every provider is asked" (all (`elem` map provider requests) [minBound .. maxBound])
         forM_ requests $ \r -> assertBool (T.unpack (describe r)) (readOnly r)
     ]
 
@@ -112,24 +121,39 @@ tests =
 readOnly :: Request -> Bool
 readOnly r = any matches allowed
   where
-    matches (p, segments, method) =
-      provider r == p && method == rpcMethod r && length segments == length (path r) && and (zipWith (\s x -> s == "*" || s == x) segments (path r))
+    matches (p, segments, methods) =
+      provider r == p && all (`elem` methods) (rpcMethods r) && null methods == null (rpcMethods r) && length segments == length (path r) && and (zipWith (\s x -> s == "*" || s == x) segments (path r))
     allowed =
-      [ (Mempool, ["api", "address", "*"], Nothing)
-      , (CosmosHub, ["cosmos", "bank", "v1beta1", "balances", "*", "by_denom"], Nothing)
-      , (CosmosHub, ["cosmos", "staking", "v1beta1", "delegations", "*"], Nothing)
-      , (CosmosHub, ["cosmos", "staking", "v1beta1", "delegators", "*", "unbonding_delegations"], Nothing)
-      , (CosmosHub, ["cosmos", "distribution", "v1beta1", "delegators", "*", "rewards"], Nothing)
-      , (CoinPaprika, ["v1", "tickers", "*"], Nothing)
-      , (CoinPaprika, ["v1", "search", ""], Nothing)
-      , (Frankfurter, ["v2", "providers", "ecb", "rates"], Nothing)
+      [ (Mempool, ["api", "address", "*"], [])
+      , (CosmosHub, ["cosmos", "bank", "v1beta1", "balances", "*", "by_denom"], [])
+      , (CosmosHub, ["cosmos", "staking", "v1beta1", "delegations", "*"], [])
+      , (CosmosHub, ["cosmos", "staking", "v1beta1", "delegators", "*", "unbonding_delegations"], [])
+      , (CosmosHub, ["cosmos", "distribution", "v1beta1", "delegators", "*", "rewards"], [])
+      , (Koios, ["api", "v1", "account_info"], ["a query of _stake_addresses"])
+      , (Koios, ["api", "v1", "address_info"], ["a query of _addresses"])
+      , (SolanaRpc, [""], ["getProgramAccounts", "getMultipleAccounts"])
+      , (Nodely, ["v2", "accounts", "*"], [])
+      , (Nodely, ["v2", "applications", "*"], [])
+      , (Nodely, ["v2", "applications", "*", "box"], [])
+      , (EthereumRpc, [""], ["eth_getBlockByNumber", "eth_chainId", "eth_getBalance", "eth_call"])
+      , (PolkadotRpc, [""], ["chain_getFinalizedHead", "state_getRuntimeVersion", "state_getStorage", "state_call"])
+      , (CoinPaprika, ["v1", "tickers", "*"], [])
+      , (CoinPaprika, ["v1", "search", ""], [])
+      , (Frankfurter, ["v2", "providers", "ecb", "rates"], [])
       ]
 
-rpcMethod :: Request -> Maybe Text
-rpcMethod r = case payload r of
-  Nothing -> Nothing
-  Just (Object o) | Just (String m) <- KM.lookup "method" o -> Just m
-  Just _ -> Just "a body that is not JSON-RPC"
+-- | What the body asks for: the JSON-RPC methods, or the one field of a query.
+rpcMethods :: Request -> [Text]
+rpcMethods r = case payload r of
+  Nothing -> []
+  Just (Array calls) -> concatMap one calls
+  Just call -> one call
+  where
+    one v = case v of
+      Object o
+        | Just (String m) <- KM.lookup "method" o -> [m]
+        | [(k, _)] <- KM.toList o -> ["a query of " <> K.toText k]
+      _ -> ["an unknown body"]
 
 describe :: Request -> Text
-describe r = T.intercalate " " [providerName (provider r), T.intercalate "/" (path r), maybe "GET" id (rpcMethod r)]
+describe r = T.intercalate " " [providerName (provider r), T.intercalate "/" (path r), T.intercalate "," (rpcMethods r)]

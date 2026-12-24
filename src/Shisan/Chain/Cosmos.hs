@@ -8,6 +8,7 @@ import qualified Data.Aeson.Key as Key
 import Data.Aeson (Value (Null), withArray, withObject, withText, (.:))
 import Data.Aeson.Types (Parser, explicitParseField)
 import Data.Foldable (toList)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -38,7 +39,7 @@ readCosmos fetch address = either (unread . Failed CosmosHub) id <$> runExceptT 
       let rewards = sum perValidator
       pure
         Position
-          { parts = [counted liquid, counted (sum delegated), counted (sum (concat unbonding)), counted rewards]
+          { parts = counted liquid :| [counted (sum delegated), counted (sum (concat unbonding)), counted rewards]
           , reward = rewarded rewards
           , notes = ["rewards in other denominations are outstanding too; they are not valued here" | foreignRewards]
           }

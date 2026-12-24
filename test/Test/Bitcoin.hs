@@ -2,6 +2,7 @@ module Test.Bitcoin (tests) where
 
 import Data.ByteString (ByteString)
 import qualified Data.Text.Encoding as TE
+import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -17,18 +18,18 @@ tests =
   testGroup
     "Bitcoin"
     [ testCase "confirmed received minus confirmed sent, no reward" $
-        fst (reading ordinary) @?= Position [counted 125_000_000] NotApplicable []
+        fst (reading ordinary) @?= Position (counted 125_000_000 :| []) NotApplicable []
     , testCase "one request" $ length (snd (reading ordinary)) @?= 1
     , testCase "unconfirmed activity is mentioned and not counted" $ do
         let p = fst (reading (body' (address "100" "40" "7" "0")))
-        parts p @?= [counted 60]
+        parts' p @?= [counted 60]
         length (notes p) @?= 1
         length (notes (fst (reading (body' (address "100" "40" "0" "7"))))) @?= 1
     , testCase "an address the chain has never seen is a known zero" $
-        parts (fst (reading (body' (address "0" "0" "0" "0")))) @?= [counted 0]
+        parts' (fst (reading (body' (address "0" "0" "0" "0")))) @?= [counted 0]
     , testCase "malformed answers" $
         mapM_
-          (\b -> parts (fst (reading (body' b))) @?= [Missing (Failed Mempool Malformed)])
+          (\b -> parts' (fst (reading (body' b))) @?= [Missing (Failed Mempool Malformed)])
           [ address "40" "100" "0" "0"
           , address "1.5" "0" "0" "0"
           , address "-1" "0" "0" "0"

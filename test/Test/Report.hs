@@ -20,12 +20,12 @@ tests =
   testGroup
     "accounting"
     [ testCase "a holding is the sum of its parts, with their marks" $
-        holding [counted 1, Counted (Set.singleton UpperBound) 2, counted 3] @?= Whole (Figure (Set.singleton UpperBound) 6)
+        holding (counted 1 :| [Counted (Set.singleton UpperBound) 2, counted 3]) @?= Whole (Figure (Set.singleton UpperBound) 6)
     , testCase "a missing part makes the holding partial" $
-        holding [counted 1, Missing broken, counted 3] @?= Partial (Figure Set.empty 4) (broken :| [])
+        holding (counted 1 :| [Missing broken, counted 3]) @?= Partial (Figure Set.empty 4) (broken :| [])
     , testCase "zeros beside a missing part are not shown as a holding" $
-        holding [counted 0, Missing broken] @?= Unknown (broken :| [])
-    , testCase "a verified zero is a known holding" $ holding [counted 0, counted 0] @?= Whole (Figure Set.empty 0)
+        holding (counted 0 :| [Missing broken]) @?= Unknown (broken :| [])
+    , testCase "a verified zero is a known holding" $ holding (counted 0 :| [counted 0]) @?= Whole (Figure Set.empty 0)
     , testCase "the reward is not added to the holding's value" $ do
         let row = known "ATOM" 10 (rewarded 2)
         fmap amount (fst (contribution Portfolio row)) @?= Just 100

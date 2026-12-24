@@ -8,6 +8,11 @@ module Shisan.Report
   , counted
   , rewarded
   , unread
+    -- * Rewards without a record on the chain
+  , overPrincipal
+  , noStake
+  , belowPrincipal
+  , principalWanted
     -- * Marks and problems
   , Mark (..)
   , Problem (..)
@@ -28,6 +33,7 @@ module Shisan.Report
   , exitStatus
   ) where
 
+import Data.Foldable (toList)
 import Data.List (nub)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
@@ -36,13 +42,14 @@ import qualified Data.Set as Set
 import Data.Text (Text)
 import Data.Time (UTCTime)
 
-import Shisan.Fetch (Failure, Provider, failureText, providerName)
+import Shisan.Fetch (Failure, Provider (SolanaRpc), failureText, providerName)
 
 -- | What an adapter found for one address. The parts are disjoint: each base
 -- unit the address owns is in exactly one of them. The reward is a remark on
 -- the holding, never a further part of it.
 data Position a = Position
-  { parts :: ![Part a]
+  { parts :: !(NonEmpty (Part a))
+    -- ^ never empty: a holding of nothing is a part that was read as zero
   , reward :: !(Reward a)
   , notes :: ![Text]
   }
@@ -69,7 +76,36 @@ rewarded = Reward Set.empty
 
 -- | Nothing about the position could be read.
 unread :: Problem -> Position a
-unread p = Position [Missing p] (RewardUnknown p) []
+unread p = Position (Missing p :| []) (RewardUnknown p) []
+
+-- | The staked part and the reward of a position that compounds and keeps no
+-- record of its rewards. The reward is what the position is worth above the
+-- configured principal.
+--
+-- @dust@ is the largest value, in base units, that rounding alone can leave
+-- or take: up to it, a position counts as none, and a shortfall as zero.
+-- @leaving@ says that the position is known to exist in another form as well,
+-- such as an exit that is under way.
+--
+-- A principal states that a stake exists where the program looks. If there is
+-- none, the stake is somewhere else or gone, and neither figure is known.
+overPrincipal :: Integer -> Bool -> Maybe Integer -> Integer -> ([Problem], Reward Integer)
+overPrincipal dust leaving principal value = case principal of
+  Nothing
+    | staked -> ([], RewardUnknown principalWanted)
+    | otherwise -> ([], rewarded 0)
+  Just p
+    | not staked && not leaving -> ([noStake], RewardUnknown noStake)
+    | value >= p -> ([], Reward (Set.singleton FromPrincipal) (value - p))
+    | p - value <= dust -> ([], Reward (Set.singleton FromPrincipal) 0)
+    | otherwise -> ([], RewardUnknown belowPrincipal)
+  where
+    staked = value > dust
+
+noStake, belowPrincipal, principalWanted :: Problem
+noStake = Principal "staked_principal is set, but no staked position was found; check where the stake is held or, after a full exit, remove the key"
+belowPrincipal = Principal "the position is worth less than staked_principal; subtract what you have withdrawn, or look for an exit in progress, a loss, or stake held elsewhere"
+principalWanted = Principal "set staked_principal in the configuration to see the reward"
 
 -- | Why a figure needs a second look. Each has a sign in the table and a line
 -- in the legend.
@@ -88,6 +124,8 @@ data Mark
 -- comes from a provider or from the configuration.
 data Problem
   = Failed !Provider !Failure
+  | -- | The wallet's stake accounts could not be listed.
+    NoDiscovery !Failure
   | -- | A position form that is not supported or not recognised.
     Unrecognised !Text
   | -- | @staked_principal@ is missing or does not fit the position.
@@ -101,6 +139,7 @@ data Problem
 problemText :: Problem -> Text
 problemText p = case p of
   Failed source failure -> providerName source <> " " <> failureText failure
+  NoDiscovery failure -> "the stake accounts could not be listed: " <> problemText (Failed SolanaRpc failure) <> ", or name them in staking_address"
   Unrecognised t -> t
   Principal t -> t
   NoPrice t -> t
@@ -123,8 +162,8 @@ data Holding
 -- | Add up the parts. The sum is whole only if no part is missing. When
 -- nothing but zeros could be read beside a missing part there is no partial
 -- figure to show, since a zero would be mistaken for an empty holding.
-holding :: [Part Rational] -> Holding
-holding ps = case NE.nonEmpty (nub [p | Missing p <- ps]) of
+holding :: NonEmpty (Part Rational) -> Holding
+holding (toList -> ps) = case NE.nonEmpty (nub [p | Missing p <- ps]) of
   Nothing -> Whole known
   Just problems
     | amount known > 0 -> Partial known problems

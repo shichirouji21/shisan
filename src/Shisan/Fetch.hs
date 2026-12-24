@@ -21,17 +21,21 @@ module Shisan.Fetch
   , json
   , askJson
   , malformed
+  , decodeResult
+  , Call (..)
   , askRpc
-  , rpcResult
+  , askRpcs
   ) where
 
 import Control.Monad ((>=>))
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, except, throwE)
-import Data.Aeson (Value, eitherDecodeStrict, object, withObject, (.:), (.=))
+import Data.Aeson (Object, Value, eitherDecodeStrict, object, toJSON, withArray, withObject, (.:), (.=))
 import Data.Aeson.Types (Parser, explicitParseField, parseEither)
 import qualified Data.Aeson.KeyMap as KM
 import Data.ByteString (ByteString)
+import Data.Foldable (toList)
+import Data.List (sort, sortOn)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -152,19 +156,34 @@ askJson fetch request parser = ask fetch request >>= except . (succeeded >=> jso
 malformed :: Monad m => Reading m a
 malformed = throwE Malformed
 
--- | One JSON-RPC 2.0 call.
-askRpc :: Monad m => Fetch m -> Provider -> [Text] -> Text -> [Value] -> (Value -> Parser a) -> Reading m a
-askRpc fetch p segments method params parser =
-  askJson fetch (post p segments call) (rpcResult 1 parser) >>= except
-  where
-    call = object ["jsonrpc" .= ("2.0" :: Text), "id" .= (1 :: Int), "method" .= method, "params" .= params]
+-- | A JSON-RPC 2.0 call.
+data Call = Call {method :: !Text, params :: ![Value]}
 
--- | The result of the call with the given id. An error object is an error
+askRpc :: Monad m => Fetch m -> Provider -> [Text] -> Call -> (Value -> Parser a) -> Reading m a
+askRpc fetch p segments call parser =
+  askJson fetch (post p segments (rpcBody 1 call)) only >>= except >>= except . decodeResult parser
+  where
+    only = withObject "JSON-RPC answer" $ \o -> rpcAnswer o >>= \(i, r) -> if i == 1 then pure r else fail "another call's answer"
+
+-- | Several calls in one request. The answers are matched by their
+-- identifiers, since their order is not promised; each call has exactly one.
+-- An error answer to one call leaves the others usable.
+askRpcs :: Monad m => Fetch m -> Provider -> [Text] -> [Call] -> Reading m [Either Failure Value]
+askRpcs fetch p segments calls = do
+  answers <- askJson fetch (post p segments (toJSON (zipWith rpcBody [1 ..] calls))) $
+    withArray "JSON-RPC answers" (traverse (withObject "JSON-RPC answer" rpcAnswer) . toList)
+  if sort (map fst answers) == [1 .. length calls]
+    then pure (map snd (sortOn fst answers))
+    else malformed
+
+rpcBody :: Int -> Call -> Value
+rpcBody i call = object ["jsonrpc" .= ("2.0" :: Text), "id" .= i, "method" .= method call, "params" .= params call]
+
+-- | The identifier and the result of an answer. An error object is an error
 -- answer even though it arrived with HTTP status 200.
-rpcResult :: Int -> (Value -> Parser a) -> Value -> Parser (Either Failure a)
-rpcResult expected parser = withObject "JSON-RPC answer" $ \o ->
-  if KM.member "error" o
-    then pure (Left ErrorAnswer)
-    else do
-      answered <- o .: "id"
-      if answered == expected then Right <$> explicitParseField parser o "result" else fail "another call's answer"
+rpcAnswer :: Object -> Parser (Int, Either Failure Value)
+rpcAnswer o = (,) <$> o .: "id" <*> if KM.member "error" o then pure (Left ErrorAnswer) else Right <$> explicitParseField pure o "result"
+
+-- | Decode the result of one call.
+decodeResult :: (Value -> Parser a) -> Value -> Either Failure a
+decodeResult parser = either (const (Left Malformed)) Right . parseEither parser

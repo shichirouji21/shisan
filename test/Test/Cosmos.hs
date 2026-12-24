@@ -2,6 +2,7 @@ module Test.Cosmos (tests) where
 
 import Data.Aeson (Value, object, (.=))
 import Data.Text (Text)
+import Data.List.NonEmpty (NonEmpty (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -19,7 +20,7 @@ tests =
     [ testCase "liquid, delegated, unbonding and rewards are counted once each" $
         -- shares, initial_balance and the foreign reward would all give
         -- other figures; rewards are rounded down for each validator
-        parts (fst (reading ordinary)) @?= map counted [1_500_000, 11_990_000, 3_399_000, 78_000]
+        parts' (fst (reading ordinary)) @?= map counted [1_500_000, 11_990_000, 3_399_000, 78_000]
     , testCase "the reward is the outstanding uatom only" $ do
         let p = fst (reading ordinary)
         reward p @?= rewarded 78_000
@@ -27,11 +28,11 @@ tests =
     , testCase "withdrawn rewards move to the balance and leave the reward" $ do
         let p = fst (reading (instead ordinary [(balance, coinOf "uatom" "1578000"), (rewards, noRewards)]))
         reward p @?= rewarded 0
-        sum [a | Counted _ a <- parts p] @?= 1_578_000 + 11_990_000 + 3_399_000
+        sum [a | Counted _ a <- parts' p] @?= 1_578_000 + 11_990_000 + 3_399_000
         notes p @?= []
     , testCase "an account without anything is a known zero" $
         fst (reading (instead ordinary [(balance, coinOf "uatom" "0"), (delegations, page "delegation_responses" [] Nothing), (unbondings, page "unbonding_responses" [] Nothing), (rewards, noRewards)]))
-          @?= Position (map counted [0, 0, 0, 0]) (rewarded 0) []
+          @?= Position (counted 0 :| map counted [0, 0, 0]) (rewarded 0) []
     , testCase "every read after the first is pinned to the first one's block" $
         map headers (snd (reading ordinary)) @?= ([] : replicate 3 [("x-cosmos-block-height", "34000001")])
     , testCase "all pages are read" $ do
@@ -41,7 +42,7 @@ tests =
                 [ (\r -> delegations r && lookup "pagination.key" (query r) == Just "a+/=", page "delegation_responses" [one "5"] Nothing)
                 , (delegations, page "delegation_responses" [one "7"] (Just "a+/="))
                 ]
-        take 1 (drop 1 (parts (fst (reading network)))) @?= [counted 12]
+        take 1 (drop 1 (parts' (fst (reading network)))) @?= [counted 12]
     , testCase "pages without end are malformed" $
         refused [(delegations, page "delegation_responses" [one "7"] (Just "same"))]
     , testCase "malformed answers" $

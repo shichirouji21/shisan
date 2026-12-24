@@ -1,12 +1,22 @@
-╭──────┬────────┬─────────────┬─────────────┬────────╮
-│ coin │ amount │   price DKK │   value DKK │ reward │
-├──────┼────────┼─────────────┼─────────────┼────────┤
-│ BTC  │   1.25 │ unavailable │ unavailable │    n/a │
-│ ATOM │ 16.967 │ unavailable │ unavailable │  0.078 │
-│ AVAX │    100 │ unavailable │ unavailable │      1 │
-├──────┴────────┴─────────────┼─────────────┼────────┤
-│ total INCOMPLETE            │ unavailable │        │
-╰─────────────────────────────┴─────────────┴────────╯
+╭──────┬──────────────┬─────────────┬─────────────┬─────────╮
+│ coin │       amount │   price DKK │   value DKK │  reward │
+├──────┼──────────────┼─────────────┼─────────────┼─────────┤
+│ BTC  │        1.25  │ unavailable │ unavailable │    n/a  │
+│ ETH  │       10.65‡ │ unavailable │ unavailable │    0.1* │
+│ SOL  │ 17.00362748  │ unavailable │ unavailable │ 0.0005* │
+│ ADA  │        5.25  │ unavailable │ unavailable │   0.25  │
+│ DOT  │        21.3  │ unavailable │ unavailable │    0.3  │
+│ ATOM │      16.967  │ unavailable │ unavailable │  0.078  │
+│ ALGO │         601  │ unavailable │ unavailable │    120† │
+│ AVAX │         100  │ unavailable │ unavailable │      1  │
+├──────┴──────────────┴─────────────┼─────────────┼─────────┤
+│ total INCOMPLETE                  │ unavailable │         │
+╰───────────────────────────────────┴─────────────┴─────────╯
 
 ! no exchange rate: the Frankfurter service could not be reached; check the connection and try again
+- ETH: a pending exit is counted at its highest possible amount
 - ATOM: rewards in other denominations are outstanding too; they are not valued here
+- ALGO: a pool's reward token has accumulated too; it is not valued here
+* computed from your staked_principal; it is only as right as that figure
+† counts a partial unstake as principal first; set staked_principal if you have withdrawn rewards
+‡ includes a pending exit at its highest possible amount

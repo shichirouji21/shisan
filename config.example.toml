@@ -17,8 +17,9 @@ staked_principal = "1.00"
 
 [SOL]
 address = "4Ss5JMkXAD9Z7cktFEdrqeMuT6jGMF1pVozTyPHZ6zT4"
-# Everything you moved into your stake accounts, the rent reserve included.
-staked_principal = "25.00228288"
+# Everything you moved into your stake accounts: here 25 SOL and the rent
+# reserve of one account.
+staked_principal = "25.0008446"
 # Optional: read exactly these stake accounts instead of searching for them.
 # staking_address = ["4WnNSfDXkWSnFi1PgXxn8X8fhFwU2Jhe4Df82mL9rKmm"]
 

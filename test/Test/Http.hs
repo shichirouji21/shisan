@@ -5,6 +5,7 @@ module Test.Http (tests) where
 import Control.Concurrent (threadDelay)
 import Control.Exception (uninterruptibleMask_)
 import Control.Monad (forM_, forever)
+import Data.Aeson (decodeStrict)
 import qualified Data.ByteString as BS
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Char8 as BC
@@ -154,15 +155,22 @@ tlsTests =
         fetch <- newFetch (limitsOf 3000) (\_ -> Endpoint True "localhost" number) (Just (trusting trusted))
         fmap status <$> fetch sample
 
--- | Serve a constructed network: the path tells whose request it is.
-serveNetwork :: Network -> Received -> (ByteString -> IO ()) -> IO ()
-serveNetwork network received send = send $ case responses of
-  Response n hs b : _ -> reply n [TE.encodeUtf8 (k <> ": " <> v) | (k, v) <- hs] b
-  [] -> reply 404 [] "PROVIDER-TEXT"
+-- | Serve a constructed network with one server for each provider.
+withProviders :: Network -> ((Provider -> Endpoint) -> IO a) -> IO a
+withProviders network use = go [minBound .. maxBound] []
+  where
+    go providers ports = case providers of
+      [] -> use (\p -> maybe (error "no server") (`plainAt` p) (lookup p ports))
+      p : rest -> withServer (serveAs p) (\number _ -> go rest ((p, number) : ports))
+    serveAs p received send = send $ case network (parsed p received) of
+      Right (Response n hs b) -> reply n [TE.encodeUtf8 (k <> ": " <> v) | (k, v) <- hs] b
+      Left _ -> reply 500 [] "PROVIDER-TEXT"
+
+-- | The request as the program made it.
+parsed :: Provider -> Received -> Request
+parsed p received = (get p segments [(TE.decodeUtf8 k, maybe "" TE.decodeUtf8 v) | (k, v) <- parameters]) {payload = decodeStrict (content received)}
   where
     (segments, parameters) = decodePath (BC.takeWhile (/= ' ') (BC.drop 1 (BC.dropWhile (/= ' ') (requestLine received))))
-    request p = get p segments [(k, maybe "" id v) | (k, v) <- [(TE.decodeUtf8 a, TE.decodeUtf8 <$> b) | (a, b) <- parameters]]
-    responses = [r | p <- [minBound .. maxBound], Right r <- [network (request p)], status r /= 404]
 
 -- | Run the program over real HTTP with the server's behaviour; nothing it
 -- prints may hold an address or provider text.
@@ -178,13 +186,15 @@ overHttp micros behaviour args =
 
 wholeProgram :: [TestTree]
 wholeProgram =
-  [ testCase "an ordinary run" $ do
-      (result, text, _) <- overHttp 20_000_000 (serveNetwork ordinary) ["--currency", "DKK"]
-      result @?= 0
-      assertLacks "INCOMPLETE" text
+  [ testCase "an ordinary run" $ withProviders ordinary $ \endpoints -> do
+      fetch <- newFetch (Limits 5_000_000 4_194_304) endpoints Nothing
+      (world, output) <- fakeWorld wholeConfiguration fetch
+      result <- run world ["--currency", "DKK"]
+      (o, e) <- output
+      (result, e) @?= (0, "")
       -- the same text as on the constructed network
       direct <- runWith ordinary wholeConfiguration ["--currency", "DKK"]
-      text @?= out direct
+      o @?= out direct
   ]
     <> [ testCase ("no address and no provider text after " <> name) $
           forM_ [[], ["--rewards"]] $ \args -> do
@@ -229,7 +239,7 @@ limits =
                 n <- getMonotonicTimeNSec
                 threadDelay 20_000
                 send (reply 200 [] ("{\"delegation_responses\":[],\"pagination\":{\"next_key\":\"" <> BC.pack (show n) <> "\",\"total\":\"0\"}}"))
-            | "/by_denom" `BS.isInfixOf` requestLine q = serveNetwork ordinary q send
+            | "/by_denom" `BS.isInfixOf` requestLine q = send (reply 200 ["x-cosmos-block-height: 5"] "{\"balance\":{\"denom\":\"uatom\",\"amount\":\"5\"}}")
             | otherwise = threadDelay 10_000_000
       (result, text, ms) <- overHttp 1_000_000 behaviour []
       bounded result text ms

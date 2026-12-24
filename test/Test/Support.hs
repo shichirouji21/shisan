@@ -1,13 +1,8 @@
 -- | A network made of constructed answers, and a world around it.
 module Test.Support
   ( -- * A constructed network
-    Network
-  , answer
-  , ok
-  , instead
-  , recorded
+    module Test.Network
   , ordinary
-  , at
     -- * Running the program
   , fixtureTime
   , fakeWorld
@@ -18,14 +13,13 @@ module Test.Support
   , assertContains
   , assertLacks
   , right
+  , parts'
   , golden
   ) where
 
-import Control.Monad.Trans.State.Strict (State, modify, runState)
-import Data.Aeson (ToJSON, encode, object, (.=))
+import Data.Aeson (object, (.=))
 import Data.ByteString (ByteString)
-import qualified Data.ByteString.Lazy as BL
-import Data.Foldable (for_)
+import Data.Foldable (for_, toList)
 import Data.IORef
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -37,31 +31,14 @@ import Test.Tasty.HUnit (Assertion, assertBool, assertFailure)
 import Shisan.App (World (..), run)
 import Shisan.Fetch
 import Shisan.Render (Style (..))
+import Shisan.Report (Part, Position (parts))
+import qualified Test.Fake.Algorand as Algorand
+import qualified Test.Fake.Cardano as Cardano
+import qualified Test.Fake.Ethereum as Ethereum
+import qualified Test.Fake.Polkadot as Polkadot
+import qualified Test.Fake.Solana as Solana
+import Test.Network
 import qualified Test.Synthetic as Synthetic
-
-type Network = Request -> Either Failure Response
-
-answer :: Int -> ByteString -> Either Failure Response
-answer code content = Right (Response code [("x-cosmos-block-height", "34000001")] content)
-
-ok :: ToJSON a => a -> Either Failure Response
-ok = answer 200 . BL.toStrict . encode
-
--- | The network with some requests answered differently.
-instead :: Network -> [(Request -> Bool, Either Failure Response)] -> Network
-instead network changes request = case [r | (matches, r) <- changes, matches request] of
-  r : _ -> r
-  [] -> network request
-
--- | Requests whose path ends like this.
-at :: Provider -> [Text] -> Request -> Bool
-at p end request = provider request == p && reverse end == take (length end) (reverse (path request))
-
--- | Run an adapter on a network; also return its requests in order.
-recorded :: Network -> (Fetch (State [Request]) -> State [Request] a) -> (a, [Request])
-recorded network action = reverse <$> runState (action fetch) []
-  where
-    fetch request = network request <$ modify (request :)
 
 -- | Answers for the synthetic addresses in an ordinary state. In every
 -- fixture the fields an adapter must not use are nonzero and differ from the
@@ -102,6 +79,11 @@ ordinary request = case (provider request, path request) of
                ]
         , "total" .= [coin "ibc/0123" "55.000000000000000000", coin "uatom" "78001.800000000000000000"]
         ]
+  (Koios, _) -> Cardano.network Cardano.staking request
+  (SolanaRpc, _) -> Solana.network Solana.staking request
+  (Nodely, _) -> Algorand.network Algorand.staking request
+  (EthereumRpc, _) -> Ethereum.network Ethereum.staking request
+  (PolkadotRpc, _) -> Polkadot.network Polkadot.pooled request
   (CoinPaprika, ["v1", "tickers", i]) | Just p <- lookup i prices -> ok (ticker i p "2026-12-24T07:00:00Z")
   (CoinPaprika, ["v1", "tickers", _]) -> answer 404 "{\"error\":\"id not found\"}"
   (CoinPaprika, ["v1", "search", ""]) ->
@@ -197,6 +179,10 @@ assertNoLeak text =
 assertContains, assertLacks :: Text -> Text -> Assertion
 assertContains part text = assertBool ("expected " <> show part <> " in:\n" <> T.unpack text) (part `T.isInfixOf` text)
 assertLacks part text = assertBool ("unexpected " <> show part <> " in:\n" <> T.unpack text) (not (part `T.isInfixOf` text))
+
+-- | The parts as a plain list.
+parts' :: Position a -> [Part a]
+parts' = toList . parts
 
 right :: Show e => Either e a -> IO a
 right = either (assertFailure . show) pure

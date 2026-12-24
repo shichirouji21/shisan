@@ -1,14 +1,23 @@
-╭──────┬────────┬───────────┬───────────╮
-│ coin │ reward │ price JPY │ value JPY │
-├──────┼────────┼───────────┼───────────┤
-│ ATOM │  0.078 │    600.00 │        47 │
-│ AVAX │      1 │  3,000.00 │     3,000 │
-├──────┴────────┴───────────┼───────────┤
-│ total                     │     3,047 │
-╰───────────────────────────┴───────────╯
+╭──────┬─────────┬────────────┬───────────╮
+│ coin │  reward │  price JPY │ value JPY │
+├──────┼─────────┼────────────┼───────────┤
+│ ETH  │    0.1* │ 450,000.00 │   45,000* │
+│ SOL  │ 0.0005* │  30,000.00 │       15* │
+│ ADA  │   0.25  │     300.00 │       75  │
+│ DOT  │    0.3  │     750.00 │      225  │
+│ ATOM │  0.078  │     600.00 │       47  │
+│ ALGO │    120† │     450.00 │   54,000† │
+│ AVAX │      1  │   3,000.00 │    3,000  │
+├──────┴─────────┴────────────┼───────────┤
+│ total                       │ 102,362*† │
+╰─────────────────────────────┴───────────╯
 
+- ETH: a pending exit is counted at its highest possible amount
 - ATOM: rewards in other denominations are outstanding too; they are not valued here
+- ALGO: a pool's reward token has accumulated too; it is not valued here
 - AVAX: priced as avax-avalanche, the only active coin with this symbol; set price_id = "avax-avalanche" to keep it so
+* computed from your staked_principal; it is only as right as that figure
+† counts a partial unstake as principal first; set staked_principal if you have withdrawn rewards
 Prices of 2026-12-24 07:00 UTC
 1 USD = 150.00 JPY, ECB reference rate of 2026-12-23 via Frankfurter
 Powered by CoinPaprika
