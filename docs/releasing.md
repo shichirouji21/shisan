@@ -148,7 +148,7 @@ python3 .github/scripts/release/compare.py --tested "$WORK/candidate/collection.
 GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --id "$RELEASE" --bundle "$WORK/bundle"
 ```
 
-The first command is needed because the archives are built twice, and it refuses to compare the archives with the record of the run that built them. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
+The first command is needed because the archives are built twice. It does not accept the record of the run that built them as a tested one. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
 
 Read the draft on GitHub once: title, notes and files.
 
