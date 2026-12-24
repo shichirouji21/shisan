@@ -6,8 +6,10 @@ module Test.Fake.Ethereum where
 import Data.Aeson (Value (..), object, (.=))
 import qualified Data.Aeson.KeyMap as KM
 import Data.Bits (shiftL, (.&.))
+import qualified Data.ByteString.Char8 as BC
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Numeric (readHex, showHex)
 
 import Test.Network
@@ -50,11 +52,11 @@ staking =
     , poolQueue = knownQueue
     , age = 80_000
     , held = 2
-    , printed = 2500
+    , printed = 1100
     , tickets =
-        [ Ticket 2499 stranger 9000 5 6 (-3)
-        , Ticket 2400 me (100 * eth) (4 * eth) (4_400_000_000_000_000_000) 1
-        , Ticket 1200 me (50 * eth) eth (1_050_000_000_000_000_000) 0
+        [ Ticket 1099 stranger 9000 5 6 (-3)
+        , Ticket 1050 me (100 * eth) (4 * eth) (4_400_000_000_000_000_000) 1
+        , Ticket 40 me (50 * eth) eth (1_050_000_000_000_000_000) 0
         ]
     , casks = [(49 * eth, 51 * eth, 56 * eth), (100 * eth, 2 * eth, 3 * eth)]
     , queuePaused = False
@@ -133,14 +135,16 @@ ws = map number . T.chunksOf 64
 
 -- | The calls inside the data of @aggregate3@.
 subCalls :: Text -> [(Text, Text)]
-subCalls input = map (at' . fromInteger . number) (T.chunksOf 64 (T.take (64 * count) array))
+subCalls input = [at' (numberAt (64 * i) array) | i <- [0 .. numberAt 64 bytes - 1]]
   where
-    count = fromInteger (number (T.take 64 (T.drop 64 input)))
-    array = T.drop 128 input
+    -- bytes, since text can only be cut by walking through it
+    bytes = TE.encodeUtf8 input
+    array = BC.drop 128 bytes
+    numberAt offset = fromInteger . number . piece offset 64
+    piece offset size = TE.decodeLatin1 . BC.take size . BC.drop offset
     at' offset =
-      let tuple = T.drop (2 * offset) array
-          bytes = fromInteger (number (T.take 64 (T.drop 192 tuple)))
-      in (T.drop 24 (T.take 64 tuple), T.take (2 * bytes) (T.drop 256 tuple))
+      let tuple = BC.drop (2 * offset) array
+      in (piece 24 40 tuple, piece 256 (2 * numberAt 192 tuple) tuple)
 
 -- | The answer of @aggregate3@.
 bundle :: [Maybe Text] -> Text

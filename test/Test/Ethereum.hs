@@ -103,7 +103,7 @@ exits =
       drop 2 (parts' p) @?= [Missing (Failed EthereumRpc ErrorAnswer)]
       reward p @?= Reward (Set.singleton FromPrincipal) 200_000_000_000_000_000
   , testCase "more tickets than the queue counts, or casks that do not fit" $ do
-      drop 2 (parts' (found staking {held = 1, tickets = [Ticket 2499 me 0 5 5 0, Ticket 2498 me 0 5 5 0]} Nothing)) @?= [Missing (Failed EthereumRpc Malformed)]
+      drop 2 (parts' (found staking {held = 1, tickets = [Ticket 1099 me 0 5 5 0, Ticket 1098 me 0 5 5 0]} Nothing)) @?= [Missing (Failed EthereumRpc Malformed)]
       filled (Ticket 0 me 0 5 5 0) [(1, 5, 5)] @?= [Missing (Failed EthereumRpc Malformed)]
       filled (Ticket 0 me 0 5 5 (-1)) [(0, 5, 5)] @?= [Missing (Failed EthereumRpc Malformed)]
   ]
