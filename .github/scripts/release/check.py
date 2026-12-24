@@ -6,10 +6,13 @@
 --build is the directory that package.py filled. --run is a JSON object that says which run this is (repository,
 workflow run, attempt, mode); it goes into the receipt as it is. What was unpacked from the archive is what is
 checked and run, and the archive has the same checksum before and after. No receipt is written unless every check
-ran and passed; what was seen until a failure is in the evidence. --no-live leaves out the checks that ask the
+ran and passed; what was seen until a failure is in the evidence. A check starts without a receipt and with an empty
+directory for the evidence, and the record of the build has to name the program that was unpacked and every file of the
+build that the checks use. --no-live leaves out the checks that ask the
 providers (live.py) and therefore writes no receipt either."""
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -25,6 +28,7 @@ import collect
 import controls
 import live
 import package
+import pins
 import runtime
 import verify
 from common import PRODUCT, Refused, host_target, require, sha256_file, write_json, write_text
@@ -59,6 +63,25 @@ def suite_and_relinked(target, version, scratch, tree, out, checkout):
     return names, relinked
 
 
+# What the checks use of the directory that the build left.
+USED = ("shisan-test", "shisan.map", "plan.json", "relinked/shisan", "relinked/shisan.map")
+
+
+def check_record(out, target, members):
+    """The directory of the build is that of this archive: its record names the program and the source that were unpacked,
+    and every file that is used from it. So nothing that an earlier run or another build left there can stand in for it."""
+    with open(os.path.join(out, "build-info.json"), encoding="utf-8") as f:
+        record = json.load(f)
+    files = record.get("sha256") if isinstance(record, dict) else None
+    require(isinstance(files, dict), "the record of the build has no checksums")
+    for what, held, expected in (("target", record.get("target"), target), ("network", record.get("network_denied") is True, True), ("source of GMP", record.get("gmp_source_sha256"), pins.GMP_SHA256),
+                                 ("source of Shisan", record.get("source_archive_sha256"), members["licenses/sources/" + package.SOURCE]), ("program", files.get(PRODUCT), members[verify.PROGRAM])):
+        require(held == expected, "the record of the build is of something else, by its %s: %s, not %s" % (what, held, expected))
+    other = [name for name in USED if not os.path.isfile(os.path.join(out, name)) or sha256_file(os.path.join(out, name)) != files.get(name)]
+    require(not other, "the build left other files than its record says: %s" % ", ".join(other))
+    return record
+
+
 def check(a, evidence, say):
     target, version = host_target(), a.tag[1:]
     file = os.path.abspath(a.archive)
@@ -73,9 +96,9 @@ def check(a, evidence, say):
         archive.unpack(file, tree)
         static = lambda t: verify.check_tree(t, target, version, a.state, a.source_sha, a.tooling_sha, checkout)
         info = static(tree)
-        with open(os.path.join(out, "build-info.json"), encoding="utf-8") as f:
-            places = verify.check_places(json.load(f).get("places"), target)
         members = verify.members(tree)
+        record = check_record(out, target, members)
+        places = verify.check_places(record.get("places"), target)
         say("the files of the archive")
         planted = controls.run_controls(tree, file, out, build.WORK[target.split("-")[0]], scratch, target, static)
         write_text(os.path.join(evidence, "controls.txt"), "".join("refused as it should be: %s\n" % n for n in planted))
@@ -89,6 +112,7 @@ def check(a, evidence, say):
         # Last, so that nothing is asked of the providers for an archive that fails anyway.
         reached = None if a.no_live else live.check(tree, checkout, scratch, os.path.join(evidence, "live.json"))
         require(static(tree) == info and verify.members(tree) == members, "the unpacked files changed while they were checked")
+        require(check_record(out, target, members) == record, "the record of the build changed while it was used")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     package.check_source(checkout, a.source_sha)
@@ -112,7 +136,10 @@ def main():
     ap.add_argument("--no-live", action="store_true")
     a = ap.parse_args()
     evidence, started = os.path.abspath(a.evidence), time.time()
+    # Nothing that an earlier run left can be taken for a result of this one.
     os.makedirs(evidence, exist_ok=True)
+    if os.path.lexists(a.archive + ".receipt.json") or os.listdir(evidence):
+        sys.exit("check: there is a receipt beside the archive already, or something in %s; a check starts without either" % evidence)
 
     def say(what):
         print("%4d s  %s" % (time.time() - started, what), flush=True)
@@ -120,6 +147,9 @@ def main():
         for name in ("build.log", "build-info.json", "observed.tsv", "plan.json", "acquisitions.jsonl"):
             if os.path.exists(os.path.join(a.build, "out", name)):
                 shutil.copy(os.path.join(a.build, "out", name), evidence)
+        if os.path.exists(os.path.join(a.build, "out/shisan.map")):
+            with open(os.path.join(a.build, "out/shisan.map"), "rb") as f, gzip.open(os.path.join(evidence, "shisan.map.gz"), "wb", 6) as packed:
+                shutil.copyfileobj(f, packed)
         receipt = check(a, evidence, say)
         if receipt:
             write_json(a.archive + ".receipt.json", receipt)

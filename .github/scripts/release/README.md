@@ -101,6 +101,8 @@ nix develop -c cabal run -v0 --offline shisan-test -- --list-tests | LC_ALL=C so
 
 ### Receipts
 
+A check uses more than the archive: the linker's map, cabal's plan, the test program and the relinked program lie in the directory of the build. The record of that build, `build-info.json`, has the checksum of each. `check.py` goes on only when the record names the program and the source that it unpacked, this target, the pinned GMP and a build without a network, and when every file that it uses is the recorded one. It starts without a receipt beside the archive and with an empty directory for the evidence. So nothing that an earlier run left can stand in for a result.
+
 The receipt of an archive has its checksum, that of every file in it, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes the receipts of all targets of one attempt or none. It asks each for every check that belongs to its target, asks all for the same tests, and makes the static checks again.
 
 `compare.py` compares a release with the runs that were tested before, file by file. It also takes the record of the run that built the release, and refuses that run as its own witness. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release. An archive holds the scripts that made it. When they are corrected after the tag, the record of the candidate no longer fits, and the tag needs [a new tested record](../../../docs/releasing.md#a-new-tested-record).
@@ -143,7 +145,7 @@ python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source
   --build "$OUT/build" --evidence "$OUT/evidence" --run '{"repository": "local", "run": 1, "attempt": 1, "mode": "build"}'
 ```
 
-The last command asks the providers. With `--no-live` it does not, and writes no receipt.
+The last command asks the providers. With `--no-live` it does not, and writes no receipt. For another check of the same archive, name another directory for the evidence and move the receipt away first.
 
 A failed build on a Mac leaves `/private/tmp/shisan-release-build` behind for reading, and the next one refuses to start while it is there. Remove it yourself when you have read it. On Linux the containers and the image of a build are removed in every case.
 

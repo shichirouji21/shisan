@@ -230,6 +230,29 @@ class Map(unittest.TestCase):
             with self.subTest(file), self.assertRaises(Refused):
                 self.observe(self.MACOS.replace("# Sections:", "[  7] %s\n# Sections:" % file))
 
+    def test_an_owner_that_the_table_does_not_list_for_the_target_is_refused(self):
+        """GHC's own copy of libffi has a row for Linux only; on macOS the program uses the system's."""
+        look = lambda found, target: inventory.check_observed(found, target, ["tls-2.1.8"], ["base-4.20.2.0"])
+        macos, linux = {("hackage", "tls-2.1.8"), ("ghc", "base-4.20.2.0"), ("gmp", "gmp-6.3.0"), ("own", "shisan")}, {("libffi", "libffi"), ("musl", "musl"), ("gcc", "gcc")}
+        system = {("system", "libSystem.tbd")}
+        look(macos | system, "macos-arm64")
+        look(macos | linux, "linux-x64")
+        for found, target, says in [(macos | system | {o}, "macos-arm64", "%s (%s)" % (o[1], o[0])) for o in sorted(linux)] + [(macos | linux | system, "linux-arm64", "libSystem.tbd (system)")]:
+            with self.subTest(target=target, says=says), self.assertRaises(Refused) as e:
+                look(found, target)
+            self.assertIn("linked, but not listed for %s: %s" % (target, says), str(e.exception))
+        with self.assertRaises(Refused):
+            look(self.observe(self.MACOS.replace("# Sections:", "[  7] /w/ghc/lib/aarch64-osx-ghc-9.10.3/rts-1.0.2/libCffi.a(closures.o)\n# Sections:")), "macos-arm64")
+
+    def test_an_archive_that_only_the_memory_map_names_was_linked(self):
+        """GNU ld lists a member at the start of a line when something asked for it, and not when a whole archive is taken."""
+        linux, offered = Inputs.MAPS["linux-x64"], "\nLOAD /opt/lib/libstrange.a\n"
+        before = inventory.linked_files(linux, False)
+        self.assertEqual(inventory.linked_files(linux + offered, False), before)
+        for named in (" .text          0x0000000000401000       0x2a /opt/lib/libstrange.a(strange.o)\n", "/opt/lib/libstrange.a(strange.o)\n                              /w/x.o (f)\n"):
+            with self.subTest(named):
+                self.assertEqual(inventory.linked_files(linux + offered + named, False) - before, {"/opt/lib/libstrange.a"})
+
     def test_what_is_not_a_map_is_not_an_empty_one(self):
         for text in ("", "# Object files:\n", "# Object files:\n# Sections:\n", "Linker script and memory map\n"):
             with self.subTest(text), self.assertRaises(Refused):
@@ -268,6 +291,21 @@ class Tables(unittest.TestCase):
             works = {n for n, _v, _l, _w, _t, on in inventory.WORKS if on in ("all", system)} | ({"gcc-runtime"} if system == "linux" else set())
             required = dict(verify.REQUIRED, **(verify.REQUIRED_ON_LINUX if system == "linux" else {}))
             self.assertEqual({p.split("/")[1] for p in required if p.startswith("works/")}, works)
+
+    def test_a_required_notice_has_to_be_there_with_its_words(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(verify, REQUIRED={"one": ("some words",)}, REQUIRED_ON_LINUX={"two": ("others",)}), mock.patch.object(verify.lock, "read_lock", lambda: []):
+            def refused(says, target="linux-x64"):
+                with self.assertRaises(Refused) as e:
+                    verify.check_required(d, target)
+                self.assertIn(says, str(e.exception))
+            refused("required, and not there: licenses/one")
+            write_text(os.path.join(d, "licenses/one"), "some\n   words here")
+            verify.check_required(d, "macos-arm64")
+            refused("required, and not there: licenses/two")
+            write_text(os.path.join(d, "licenses/two"), "something else")
+            refused("licenses/two does not have the words ['others']")
+            write_text(os.path.join(d, "licenses/two"), "and others")
+            verify.check_required(d, "linux-x64")
 
     def test_every_stated_origin_is_in_a_package_or_library_that_is_there(self):
         there = {"haskell/%s-%s" % (p.name, p.version) for p in inventory.lock.read_lock() if p.use == "program"} | {"ghc/" + l for l in pins.GHC_LIBRARIES} | {"works/" + n for n, _v, _l, _w, _t, on in inventory.WORKS if on == "all"}

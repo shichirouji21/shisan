@@ -269,11 +269,16 @@ def check_tools(tools, target):
 # ------------------------------------------------------------------ commands
 
 def network_is_denied():
-    try:
-        socket.create_connection(("hackage.haskell.org", 443), 5).close()
-        return False
-    except OSError:
-        return True
+    """Without a network a question ends at once, by address as well as by name. One that only takes long was sent."""
+    for where in (("192.0.2.1", 9), ("hackage.haskell.org", 443)):  # the first is reserved for documentation
+        try:
+            socket.create_connection(where, 5).close()
+            return False
+        except socket.timeout:
+            return False
+        except OSError:
+            pass
+    return True
 
 
 def build(target, downloads, source, out, work, gmp, no_network, again, owner, jobs):
@@ -307,14 +312,22 @@ def steps(b, source, out, gmp, no_network, again):
         planned = b.plan("program")
         b.use(first.result())
         b.program(planned, out, tests=True)
-        write_json(os.path.join(out, "build-info.json"), {
+        record = {
             "target": b.target, "network_denied": network_is_denied() if no_network else None, "tools": b.tools(), "places": b.places(source, out),
             "gmp_source_sha256": sha256_file(given), "source_archive_sha256": sha256_file(source),
-            "sha256": {name: sha256_file(os.path.join(out, name)) for name in ("shisan", "shisan-test")}})
+        }
         if again:
             os.mkdir(os.path.join(out, "relinked"))
             b.use(second.result())
             b.program(b.plan("again"), os.path.join(out, "relinked"), tests=False)
+        # Last, with the checksum of everything that the build leaves: check.py holds what it finds against this.
+        write_json(os.path.join(out, "build-info.json"), dict(record, sha256={name: sha256_file(os.path.join(out, name)) for name in left(out)}))
+
+
+def left(out):
+    """The files that a build left, but its log, which goes on, and its record."""
+    found = (os.path.relpath(os.path.join(d, f), out) for d, _b, files in os.walk(out) for f in files)
+    return sorted(f for f in found if f not in ("build.log", "build-info.json"))
 
 
 def main():

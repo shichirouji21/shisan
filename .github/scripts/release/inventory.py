@@ -110,8 +110,9 @@ def linked_files(text, macos):
     else:
         require("Linker script and memory map" in text, "this is not a map of GNU ld")
         files = {m.group(1) for m in re.finditer(r"^LOAD (\S+)$", text, re.M)}
-        # Of an archive that was merely offered, no member is in the list of what was taken.
-        taken = {m.group(1) for m in re.finditer(r"^(/\S+\.a)\(\S+\)", text, re.M)}
+        # Of an archive that was merely offered, no member is named: neither in the list of what was taken, at the start of
+        # a line, nor in the memory map, which alone has the members of an archive that was taken as a whole.
+        taken = set(re.findall(r"(/[^\s()]+\.a)\([^\s()]+\)", text))
         files = {f for f in files if not f.endswith(".a") or f in taken}
     files = {re.sub(r"\([^()]*\)$", "", f) for f in files}
     require(files, "the map names no file")
@@ -154,11 +155,13 @@ def observe(map_text, macos, work, plan):
 
 def check_observed(observed, target, hackage, ghc):
     """Refuses a link that has something outside the inventory, or lacks what must be there."""
+    needed = {"hackage", "ghc", "gmp", "own"} | ({"system"} if target.startswith("macos-") else {"libffi", "musl", "gcc"})
+    others = sorted("%s (%s)" % (n, k) for k, n in observed if k not in needed)
+    require(not others, "linked, but not listed for %s: %s" % (target, ", ".join(others)))
     known = {"hackage": set(hackage), "ghc": set(ghc)}
     strange = sorted(n for k, n in observed if k in known and n not in known[k])
     require(not strange, "linked, but not a dependency of the program in the plan: %s" % ", ".join(strange))
     kinds = {k for k, _n in observed}
-    needed = {"hackage", "ghc", "gmp", "own"} | ({"system"} if target.startswith("macos-") else {"libffi", "musl", "gcc"})
     require(needed <= kinds, "the map shows nothing of: %s" % ", ".join(sorted(needed - kinds)))
 
 
