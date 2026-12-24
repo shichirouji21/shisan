@@ -28,6 +28,7 @@ import threading
 import time
 
 import archive
+import binary
 import collect
 import documented
 import github
@@ -36,7 +37,7 @@ import package
 import pins
 import runtime
 import verify
-from common import TARGETS, Refused, fetch, host_target, read_text, require, sha256_file, write_json, write_text
+from common import PRODUCT, TARGETS, Refused, fetch, host_target, read_text, require, sha256_file, write_json, write_text
 
 UTC = datetime.timezone.utc
 AGE_LIMIT = re.compile(r"no versions found for (\S+) matching minimum_release_age \((\d+)h\): it hid \d+ releases?, the newest being (\S+) \(released ")
@@ -75,6 +76,8 @@ def verdict(routes):
     states = [r["state"] for r in routes.values()]
     failed = ["%s: %s" % (name, r.get("why")) for name, r in routes.items() if r["state"] in ("failed", "not run")]
     require(not failed, "\n".join(failed))
+    unshown = [name for name, r in routes.items() if r["state"].startswith("passed") and set(r.get("installed") or {}) != {"selected", "for", "program"}]
+    require(not unshown, "nothing shows what was installed: %s" % ", ".join(unshown))
     require(all(s in ("passed", "pending", "passed, not as written") for s in states) and [routes[k]["state"] for k in ("by hand", "mise, fixed version")] == ["passed"] * 2, "a route failed")
     return "passed" if set(states) == {"passed"} else "incomplete"
 
@@ -178,6 +181,16 @@ class Install:
         different = sorted(f for f in set(found) | set(self.trusted) if found.get(f) != self.trusted.get(f))
         require(not different, "%s installed something else than the archive: %s" % (name, ", ".join(different[:5])))
 
+    def installed(self, tree, selected):
+        """What a route installed, read from the installed files themselves and before any of them runs: the archive that
+        was selected, the system and CPU that the program is for, and its checksum."""
+        verify.check_program(tree, self.target)
+        p = binary.read_program(os.path.join(tree, verify.PROGRAM))
+        found = {"selected": selected, "for": "%s-%s" % (p.system, p.cpu), "program": sha256_file(os.path.join(tree, verify.PROGRAM))}
+        require(selected == package.asset_name(self.tag, self.target) and found["for"] == self.target and found["program"] == self.trusted[verify.PROGRAM][1],
+                "the installed program is not that of the archive for %s: %s" % (self.target, json.dumps(found, sort_keys=True)))
+        return found
+
     def try_out(self, tree, name, ask_providers=False):
         """The checks of runtime.py on a copy of a compared tree, and once, for all routes, the live checks. One route
         is enough for those: every installed program was compared with the same archive before."""
@@ -215,6 +228,7 @@ class Install:
             session.paste(unpack)
             installed = os.path.join(home, ".local/opt/shisan-" + self.version)
             self.compare(installed, "by hand")
+            found = self.installed(installed, name)
             session.paste(link)
             command = os.path.join(home, ".local/bin/shisan")
             require(os.path.realpath(command) == os.path.realpath(os.path.join(installed, verify.PROGRAM)), "the guide links %s" % os.path.realpath(command))
@@ -223,7 +237,7 @@ class Install:
             session.close()
         self.works(command, home)
         reached = self.try_out(installed, "by hand", ask_providers=True)
-        return {"state": "passed", "command": "\n".join(blocks), "archive": name, "sha256": digest, "program": self.trusted[verify.PROGRAM][1], "live": reached}
+        return {"state": "passed", "command": "\n".join(blocks), "sha256": digest, "installed": found, "live": reached}
 
     def trust(self, here, name):
         """The files as they were downloaded are the ones that were kept before the publication. Only then is the
@@ -260,8 +274,11 @@ class Install:
         require(wait <= LIMIT_WAIT, "GitHub limits questions without a login for another %d s" % wait)
         return max(wait, 1)
 
-    def installed_by_mise(self, home, name):
-        """What mise says that it installed is compared with the trusted archive before any of it runs."""
+    def installed_by_mise(self, home, name, output):
+        """What mise says that it selected and installed is compared with the trusted archive before any of it runs.
+        Returns the record of it."""
+        selected = sorted(set(re.findall(r"(?<![\w/.-])%s-v[\w.-]+\.tar\.gz(?![\w.-])" % PRODUCT, output)))
+        require(selected == [package.asset_name(self.tag, self.target)], "mise selected %s, not %s" % (", ".join(selected) or "no file that it names", package.asset_name(self.tag, self.target)))
         env = {"HOME": home, "PATH": self.tools + ":/usr/bin:/bin", "NO_COLOR": "1"}
 
         def ask(*question):
@@ -281,18 +298,19 @@ class Install:
         installed = os.path.realpath(place)
         require(installed.startswith(os.path.realpath(home) + os.sep), "mise installed outside of its own directory: %s" % installed)
         self.compare(installed, name)
+        found = self.installed(installed, selected[0])
         which = ask("which", "shisan").strip()
         require(which and os.path.realpath(which) == os.path.join(installed, verify.PROGRAM), "mise finds shisan at %r" % which)
         self.works(which, home)
         self.try_out(installed, name)
+        return found
 
     def pinned(self):
         command = self.one_command(documented.PINNED)
         require(command.strip().endswith("@" + self.version), "the guide at this commit is not for %s: %s" % (self.version, command))
         home, status, output = self.mise("mise pinned", command, {})
         require(status == 0, "mise failed:\n%s" % output[-1500:])
-        self.installed_by_mise(home, "mise pinned")
-        return {"state": "passed", "command": command}
+        return {"state": "passed", "command": command, "installed": self.installed_by_mise(home, "mise pinned", output)}
 
     def unpinned(self, waive):
         command = self.one_command(documented.UNPINNED)
@@ -300,8 +318,7 @@ class Install:
         home, status, output = self.mise("mise unpinned", command, {})
         ends = too_young(status, output, self.repo, self.version, self.release["published_at"], datetime.datetime.now(UTC))
         if ends is None:
-            self.installed_by_mise(home, "mise unpinned")
-            return {"state": "passed", "command": command}
+            return {"state": "passed", "command": command, "installed": self.installed_by_mise(home, "mise unpinned", output)}
         until = ends.strftime("%Y-%m-%dT%H:%M:%SZ")
         if not waive:
             return {"state": "pending", "command": command, "until": until, "then": "run this verification again after that time, without a waiver"}
@@ -309,8 +326,7 @@ class Install:
         self.waived = True  # from here on, whatever comes of it
         home, status, output = self.mise("mise unpinned, NOT AS WRITTEN", command, {key: value})
         require(status == 0, "mise failed:\n%s" % output[-1500:])
-        self.installed_by_mise(home, "mise unpinned waived")
-        return {"state": "passed, not as written", "command": command, "waived with": WAIVED, "as written from": until}
+        return {"state": "passed, not as written", "command": command, "waived with": WAIVED, "as written from": until, "installed": self.installed_by_mise(home, "mise unpinned waived", output)}
 
 
 def tried(route):

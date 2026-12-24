@@ -10,12 +10,13 @@ import unittest
 from unittest import mock
 
 import archive
+import binary
 import collect
 import documented
 import package
 import published
 import verify
-from common import TARGETS, Refused, host_target, read_text, sha256_file, write_text
+from common import TARGETS, Refused, host_target, read_text, sha256_bytes, sha256_file, write_text
 from test_published import HELD
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../..")
@@ -30,8 +31,12 @@ class Case(unittest.TestCase):
         self.dir = os.path.realpath(d.name)
         self.name = package.asset_name(TAG, host_target())
         self.kept = self.release("kept", PROGRAM)
+        self.program = sha256_bytes(PROGRAM.encode())
         self.source = self.release("served", PROGRAM)
-        for patch in (mock.patch.object(verify, "check_program", lambda *_: None), mock.patch.object(published.Install, "try_out", lambda *_, **__: None)):
+        # The program here is a script; it is taken for one of this system.
+        self.kind = host_target().split("-")
+        read = lambda _path: binary.Program(self.kind[0], self.kind[1], (), True, None, (), ())
+        for patch in (mock.patch.object(verify, "check_program", lambda *_: None), mock.patch.object(binary, "read_program", read), mock.patch.object(published.Install, "try_out", lambda *_, **__: None)):
             patch.start()
             self.addCleanup(patch.stop)
         self.tools = os.path.join(self.dir, "tools")
@@ -84,6 +89,11 @@ class ByHand(Case):
     def test_a_good_release(self):
         result = self.install.by_hand()
         self.assertEqual((result["state"], len(self.ran())), ("passed", 1))
+        self.assertEqual(result["installed"], {"selected": self.name, "for": host_target(), "program": self.program})
+
+    def test_a_program_for_another_system_does_not_run(self):
+        self.kind = ["linux", "x64"] if host_target() != "linux-x64" else ["linux", "arm64"]
+        self.refused("the installed program is not that of the archive for " + host_target(), self.install.by_hand)
 
     def guide(self):
         """The commands of docs/installation.md at this commit, with a curl that copies what the release would serve."""
@@ -170,17 +180,31 @@ class Mise(Case):
         """The time of a publication an hour ago."""
         return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
 
-    def go(self):
-        self.install.installed_by_mise(self.home, "mise")
+    def words(self, *names):
+        """What mise prints when it has installed something."""
+        return "mise by @jdx \u2013 installing 1 tool\n" + "".join("mise \u2713 github:o/rehearsal@1.0.0  1.3s  %s\n" % n for n in names or [self.name]) + "mise installed 1 tool in 1.3s\n"
+
+    def go(self, *names, output=None):
+        return self.install.installed_by_mise(self.home, "mise", self.words(*names) if output is None else output)
 
     def test_a_good_installation(self):
-        self.go()
+        self.assertEqual(self.go(), {"selected": self.name, "for": host_target(), "program": self.program})
         self.assertEqual(len(self.ran()), 1)
 
     def test_a_substituted_installation_with_the_right_version_does_not_run(self):
         write_text(os.path.join(self.place, verify.PROGRAM), PROGRAM + "# another one\n")
         os.chmod(os.path.join(self.place, verify.PROGRAM), 0o755)
         self.refused("installed something else than the archive: bin/shisan", self.go)
+
+    def test_another_file_or_none_that_is_named_does_not_run(self):
+        other = next(package.asset_name(TAG, x) for x in TARGETS if package.asset_name(TAG, x) != self.name)
+        for names, output in (((other,), None), ((self.name, other), None), ((), "mise installed 1 tool\n"), ((), self.words("my" + self.name)), ((), self.words(self.name + ".sig"))):
+            with self.subTest(names=names, output=output):
+                self.refused("mise selected ", lambda: self.go(*names, output=output))
+
+    def test_an_installed_program_for_another_cpu_does_not_run(self):
+        self.kind = [self.kind[0], "x64" if self.kind[1] == "arm64" else "arm64"]
+        self.refused("the installed program is not that of the archive for " + host_target(), self.go)
 
     def test_a_file_more_or_less(self):
         write_text(os.path.join(self.place, "bin/more"), "x")
@@ -206,6 +230,7 @@ class Mise(Case):
         """The whole route of the command without a version; `answers` are what it says each time: (status, output)."""
         given = iter(answers)
         self.install.release = {"published_at": self.lately()}
+        given = iter([(s, o or (self.words() if s == 0 else "")) for s, o in answers])
         with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/rehearsal"), mock.patch.object(self.install, "mise", lambda *_a: (self.home,) + next(given)):
             return self.install.unpinned(waive)
 
@@ -213,7 +238,8 @@ class Mise(Case):
         self.assertEqual(self.unpinned((1, HELD))["state"], "pending")
         self.assertEqual(self.ran(), [])
         self.assertEqual(self.unpinned((1, HELD), (0, ""), waive=True)["state"], "passed, not as written")
-        self.assertEqual(self.unpinned((0, ""))["state"], "passed")
+        route = self.unpinned((0, ""))
+        self.assertEqual((route["state"], route["installed"]["selected"]), ("passed", self.name))
 
     def test_an_older_release_that_mise_installs_instead_is_a_failure(self):
         # It offers what is old enough, without a word about the newer one. An hour after the publication this is no refusal.
@@ -244,7 +270,8 @@ class Waiver(unittest.TestCase):
 
     def run_with(self, *answers, waive=False, repo=REPO, more=None, **routes):
         """public.json, the refusal if there was one, and the settings of each time that the client was asked."""
-        c, given, settings = self.case, iter(answers), []
+        c, settings = self.case, []
+        given = iter([(s, o or (c.words() if s == 0 else "")) for s, o in answers])
         evidence = os.path.join(c.dir, "evidence")
         os.makedirs(evidence, exist_ok=True)
         write_text(evidence + "/state.json", json.dumps({"tag": TAG, "commit": "a" * 40, "digests": {"SHA256SUMS": c.kept}, "published_at": c.lately()}))
@@ -252,14 +279,17 @@ class Waiver(unittest.TestCase):
 
         def by_hand(install):
             install.trusted = published.contents(os.path.join(c.dir, "tree"))
-            return {"state": "passed"}
+            return passed()
+
+        def passed(_install=None):
+            return {"state": "passed", "installed": {"selected": c.name, "for": host_target(), "program": c.program}}
 
         def asked(_install, _name, _command, env):
             settings.append(dict(env))
             return (c.home,) + next(given)
         refused = None
         clean = dict({k: "" for k in os.environ if any(w in k for w in ("TOKEN", "SECRET", "PASSWORD"))}, **(more or {}))
-        with mock.patch.multiple(published.Install, **dict({"by_hand": by_hand, "pinned": lambda _i: {"state": "passed"}}, **routes), one_command=lambda _i, _where: "mise use -g github:o/rehearsal", mise=asked), \
+        with mock.patch.multiple(published.Install, **dict({"by_hand": by_hand, "pinned": passed}, **routes), one_command=lambda _i, _where: "mise use -g github:o/rehearsal", mise=asked), \
                 mock.patch.object(published, "fetch", lambda *_a: None), mock.patch.object(published.package, "check_source", lambda *_a: None), mock.patch.object(published.runtime, "fetch_images", lambda *_a: None), mock.patch.dict(os.environ, clean):
             try:
                 published.install(a, evidence)

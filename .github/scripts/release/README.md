@@ -91,7 +91,7 @@ The receipt of an archive has its checksum, that of every file in it, the commit
 
 `compare.py` compares a release with the runs that were tested before, file by file. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release.
 
-After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything.
+After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything. The record, `public.json`, has an entry for each way of installing, also for one that failed: what mise or the guide selected, which system and CPU the installed program is for, and its checksum.
 
 `selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker, mise and the program where they use them. It runs first in every run.
 

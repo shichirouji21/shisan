@@ -54,7 +54,20 @@ class Age(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def of(self, hand="passed", pinned="passed", unpinned="passed"):
-        return published.verdict({"by hand": {"state": hand}, "mise, fixed version": {"state": pinned}, "mise, no version": {"state": unpinned}})
+        shown = {"installed": {"selected": "x", "for": "x", "program": "x"}}
+        return published.verdict({"by hand": dict(shown, state=hand), "mise, fixed version": dict(shown, state=pinned), "mise, no version": dict(shown, state=unpinned)})
+
+    def test_a_pass_shows_what_was_installed(self):
+        good = {"state": "passed", "installed": {"selected": "x", "for": "x", "program": "x"}}
+        routes = {"by hand": good, "mise, fixed version": good, "mise, no version": good}
+        self.assertEqual(published.verdict(routes), "passed")
+        for name in routes:
+            for bad in ({"state": "passed"}, dict(good, installed=None), dict(good, installed={"selected": "x"})):
+                with self.subTest(name=name, bad=bad), self.assertRaises(Refused) as e:
+                    published.verdict(dict(routes, **{name: bad}))
+                self.assertIn("nothing shows what was installed: " + name, str(e.exception))
+        pending = {"state": "pending"}
+        self.assertEqual(published.verdict(dict(routes, **{"mise, no version": pending})), "incomplete")
 
     def test_only_three_passes_are_a_pass(self):
         self.assertEqual(self.of(), "passed")
