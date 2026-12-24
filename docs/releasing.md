@@ -91,7 +91,7 @@ gh run watch "$ATTACH" -R "$REPO" --exit-status
 
 The run finds the empty draft, builds the archives again from the tag, checks them like a candidate, puts them and `SHA256SUMS` into the draft, downloads them again and compares. It does not publish.
 
-Keep what you need to go on in another shell. To resume, run `. "$HOME/shisan-release/values"` and `cd "$WORK/source"`:
+Keep what you need to go on in another shell. To resume there, read the file `values` in the directory that `WORK` names, by default with `. "$HOME/shisan-release/values"`, and go to `"$WORK/source"`:
 
 ```sh
 for name in REPO WORK COMMIT TOOLING VERSION TAG CANDIDATE RELEASE ATTACH; do eval "echo $name=\$$name"; done > "$WORK/values"
@@ -144,7 +144,9 @@ VERIFY=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=ve
 gh run watch "$VERIFY" -R "$REPO" --exit-status
 ```
 
-On each system this downloads the release without credentials by the commands of [Installation](installation.md), compares it with the kept checksums, runs it, and installs it with mise, with a version and without. It builds and uploads nothing. The summary of the run has a verdict for each system:
+On each system this downloads the release without credentials by the commands of [Installation](installation.md), compares it with the kept checksums, runs it, and installs it with mise, with a version and without. It builds and uploads nothing.
+
+A green run is not the verdict. The run also ends green when a command could not be tried as written. Read the verdict for each system in the summary of the run:
 
 - `PASSED`: every command ran as it is written.
 - `INCOMPLETE`: the mise command without a version is still held back, because the release is younger than 24 hours. The result names the time when that ends.
@@ -166,7 +168,7 @@ Read the log first, and write down what failed. A failed check is looked into an
 
 **The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
 
-**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. Write down the names and digests. Find out who or what changed the draft. Then empty it and run step 5 again:
+**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, empty the draft and run step 5 again:
 
 ```sh
 gh release view "$TAG" -R "$REPO" --json isDraft,assets --jq '.isDraft, (.assets[] | "\(.digest) \(.name)")'
@@ -194,7 +196,7 @@ This is for a draft only. Look at the first line that it prints: it has to be `t
 
 **The tagged commit has a defect.** A tag is not moved. Leave the draft unpublished, and release the correction under the next version.
 
-**The release is given up.** The README and [Installation](installation.md) say that releases from this version on carry archives, and the changelog has a section for it. Take that back with a commit on `main`. Delete the draft, and leave the tag where it is.
+**The release is given up.** The README and [Installation](installation.md) say that releases from this version on carry archives, and the changelog has a section for it. Take that back with a commit on `main`. Leave the tag where it is. Whether the draft is deleted is the decision of the repository's owner; an unpublished draft harms nobody.
 
 **Step 8 fails after the publication.** The published files stay as they are.
 
@@ -209,4 +211,4 @@ The whole procedure can be tried in a scratch repository. These things are diffe
 - A direct push of the tested commit to the scratch `main` stands in for the pull request.
 - If the tested candidate was built in another repository, its `collection.json` is taken from there.
 - The commands in the README and in [Installation](installation.md) name the real repository. The verification puts the scratch repository in its place.
-- mise's age limit may be lifted for the one command without a version: add `-f waive_age=true` to step 8. The command runs as written first. The result then says `passed, not as written`, and the verdict stays `INCOMPLETE`. The workflow refuses this in the real repository.
+- mise's age limit may be lifted for the one command without a version: add `-f waive_age=true` to step 8. The command runs as written first. The result then says `passed, not as written`, and the verdict stays `INCOMPLETE`. The workflow refuses this in every repository that does not have `rehearsal` in its name, and in the real one however its name is written.
