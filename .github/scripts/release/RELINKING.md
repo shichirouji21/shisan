@@ -57,5 +57,8 @@ docker run --rm -v "$PWD:/relink" -w /relink @ALPINE_IMAGE@ sh -euc '
 
 ## Using the result
 
+On macOS the build keeps its work directory. A second build refuses to start while it is there, and names it: remove it
+then.
+
 `out/shisan` is the relinked program. Put it in the place of `bin/shisan` in your copy of the archive; nothing checks or
 refuses a changed program. On macOS the build signs it ad hoc, which needs no account or key.

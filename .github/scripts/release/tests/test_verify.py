@@ -3,6 +3,7 @@ import unittest
 
 import controls
 import inventory
+import package
 import pins
 import verify
 from common import TARGETS, Refused
@@ -14,6 +15,10 @@ class Paths(unittest.TestCase):
             with self.subTest(text):
                 self.assertTrue(verify.foreign_path(b"\0" * 5 + text.encode() + b"\0"))
         self.assertEqual(verify.foreign_path(b"/build/x"), "/build/")
+
+    def test_the_texts_that_are_written_here_name_none(self):
+        for target in TARGETS:
+            self.assertIsNone(verify.foreign_path((package.notice("1.0.0", target) + package.relinking()).encode()))
 
     def test_other_paths_are_not(self):
         for text in ("", "dist/build/Toml/Syntax/Parser.hs", "/shisan/lib/x", "/usr/lib/libSystem.B.dylib", "/etc/ssl/cert.pem", "/usr/local/share/", "~/.config/shisan", "/builds/x", "auto-build/x"):
