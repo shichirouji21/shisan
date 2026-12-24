@@ -86,9 +86,10 @@ readQuoteBySymbol fetch symbol = do
     candidates = T.intercalate " or " . map priceIdText . take 3
     matches = withObject "search" $ \o -> do
       coins <- explicitParseField (withArray "coins" (traverse coin . toList)) o "currencies"
-      if length coins >= searchLimit then pure TooMany else do
-       let exact = [(r, i) | (s, active, r, i) <- coins, active, T.toUpper s == symbol]
-       Listed <$> traverse (maybe (fail "unusable identifier") pure . parsePriceId . snd) (sortOn byRank exact)
+      let exact = [(r, i) | (s, active, r, i) <- coins, active, T.toUpper s == symbol]
+      if length coins >= searchLimit
+        then pure TooMany
+        else Listed <$> traverse (maybe (fail "unusable identifier") pure . parsePriceId . snd) (sortOn byRank exact)
     coin = withObject "coin" $ \o ->
       (,,,) <$> o .: "symbol" <*> explicitParseField (withBool "active" pure) o "is_active" <*> explicitParseField rank o "rank" <*> o .: "id"
     rank = withScientific "rank" (maybe (fail "not a rank") pure . fromNumber)

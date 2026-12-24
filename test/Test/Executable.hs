@@ -33,6 +33,9 @@ tests =
         (code', out', err') <- started Nothing []
         (code', out') @?= (ExitFailure 2, "")
         mapM_ (`assertContains` err') ["~/.config/shisan/config.toml", "config.example.toml"]
+    , testCase "a configuration that cannot be read" $ do
+        (code', out', err') <- startedWith (\file -> createDirectoryIfMissing True file) []
+        (code', out', err') @?= (ExitFailure 2, "", "shisan: ~/.config/shisan/config.toml: it cannot be read\n")
     , testCase "an invalid configuration" $ do
         (code', out', err') <- started (Just ("[BTC]\naddress = \"" <> TE.encodeUtf8 Synthetic.btcTestnet <> "\"\n")) []
         (code', out') @?= (ExitFailure 2, "")
@@ -47,11 +50,15 @@ tests =
     ]
 
 started :: Maybe ByteString -> [String] -> IO (ExitCode, Text, Text)
-started config args = withSystemTempDirectory "shisan" $ \home -> do
+started config = startedWith (\file -> mapM_ (BS.writeFile file) config)
+
+-- | Start it after the action has made the configuration file.
+startedWith :: (FilePath -> IO ()) -> [String] -> IO (ExitCode, Text, Text)
+startedWith prepare args = withSystemTempDirectory "shisan" $ \home -> do
   exe <- lookupEnv "SHISAN_EXE" >>= maybe (findExecutable "shisan") (fmap Just . makeAbsolute)
   let dir = home </> ".config" </> "shisan"
   createDirectoryIfMissing True dir
-  mapM_ (BS.writeFile (dir </> "config.toml")) config
+  prepare (dir </> "config.toml")
   case exe of
     Nothing -> assertFailure "shisan is not on PATH and SHISAN_EXE is not set"
     Just file -> do

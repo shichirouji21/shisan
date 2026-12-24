@@ -210,19 +210,19 @@ assemble time rateUsed entry position quote =
     { ticker = entryTicker entry
     , held = holding (parts found)
     , earned = if earnsRewards entry then reward found else NotApplicable
-    , price = either (Left . NoRate) (priced =<<) (traverse' rateUsed)
+    , price = do
+        exchange <- either (Left . NoRate) (Right . maybe 1 rateValue) rateUsed
+        priced exchange <$> maybe (Left (Failed CoinPaprika OutOfTime)) id quote
     , remarks = notes found <> [pinned q | PricedBySymbol <- [priceSource entry], Just (Right q) <- [quote]]
     }
   where
     found = maybe (unread (Failed (readsFrom (entrySource entry)) OutOfTime)) id position
-    traverse' = fmap (\r -> (\q -> (r, q)) <$> maybe (Left (Failed CoinPaprika OutOfTime)) id quote)
-    priced (r, q) =
-      Right
-        Price
-          { priceMarks = Set.fromList [StaleQuote | diffUTCTime time (quoteTime q) > staleAfter]
-          , unitPrice = quoteUsd q * maybe 1 rateValue r
-          , quotedAt = quoteTime q
-          }
+    priced exchange q =
+      Price
+        { priceMarks = Set.fromList [StaleQuote | diffUTCTime time (quoteTime q) > staleAfter]
+        , unitPrice = quoteUsd q * exchange
+        , quotedAt = quoteTime q
+        }
     pinned q =
       let i = priceIdText (quoteId q)
       in "priced as " <> i <> ", the only active coin with this symbol; set price_id = \"" <> i <> "\" to keep it so"

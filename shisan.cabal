@@ -19,9 +19,9 @@ tested-with:        GHC == 9.10.3
 
 common shared
   default-language:   GHC2021
-  default-extensions: DerivingStrategies LambdaCase OverloadedStrings PartialTypeSignatures
+  default-extensions: DerivingStrategies LambdaCase OverloadedStrings
   ghc-options:        -Wall -Wcompat -Wincomplete-uni-patterns -Wincomplete-record-updates
-                      -Wredundant-constraints -Wunused-packages -Wno-partial-type-signatures
+                      -Wredundant-constraints -Wunused-packages
   build-depends:      base >=4.20 && <5
 
 library

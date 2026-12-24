@@ -26,7 +26,7 @@ gather micros lanes = do
       done <- newEmptyMVar
       _ <- forkIO $ do
         for_ (zip jobs refs) $ \(job, ref) -> do
-          result <- try (job >>= evaluate)
-          atomicWriteIORef ref (Just (result :: Either SomeException _))
+          result <- try @SomeException (job >>= evaluate)
+          atomicWriteIORef ref (Just result)
         putMVar done ()
       pure done
