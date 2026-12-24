@@ -59,11 +59,13 @@ You can go on in another shell after any step. Read the values there and go back
 ## 2. Get the record of the tested candidate
 
 ```sh
-gh run list -R "$REPO" --workflow release-binaries.yml --commit "$COMMIT" --json databaseId,attempt,event,conclusion
-CANDIDATE=$(gh run list -R "$REPO" --workflow release-binaries.yml --commit "$COMMIT" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run list -R "$REPO" --workflow release-binaries.yml --commit "$COMMIT" --json databaseId,displayTitle,attempt,event,conclusion
+CANDIDATE=$(gh run list -R "$REPO" --workflow release-binaries.yml --commit "$COMMIT" --status success --json databaseId,displayTitle --jq '[.[] | select(.displayTitle | test("^(candidate|build)( |$)"))][0].databaseId')
 ATTEMPT=$(gh run view "$CANDIDATE" -R "$REPO" --json attempt --jq .attempt)
 gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
 ```
+
+The second command takes the newest successful run that only built. A run that filled a draft or verified a release is no candidate.
 
 `collection.json` holds the receipts: the checksum of every file in each tested archive, and every check that ran. GitHub keeps it for 90 days. If it is gone:
 
@@ -139,14 +141,14 @@ The bundle is the trusted copy: it comes from the run and not from the release. 
 Compare the archives with the tested candidate, file by file, and then the draft with the bundle:
 
 ```sh
-python3 .github/scripts/release/compare.py --tested "$WORK/candidate/collection.json" --bundle "$WORK/bundle" --tag "$TAG"
+python3 .github/scripts/release/compare.py --tested "$WORK/candidate/collection.json" --attached "$WORK/attached/collection.json" --bundle "$WORK/bundle" --tag "$TAG"
 ```
 
 ```sh
 GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --id "$RELEASE" --bundle "$WORK/bundle"
 ```
 
-The first command is needed because the archives are built twice. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
+The first command is needed because the archives are built twice, and it refuses to compare the archives with the record of the run that built them. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
 
 Read the draft on GitHub once: title, notes and files.
 

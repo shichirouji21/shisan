@@ -11,6 +11,7 @@ import tempfile
 
 import binary
 import build
+import forms
 import inventory
 import lock
 import package
@@ -203,7 +204,12 @@ REQUIRED = {
     "works/public-suffix-list/LICENSE": ("Mozilla Public License Version 2.0",), "works/publicsuffixlist/LICENSE": ("Myles C. Maxfield",),
     "works/xxHash/LICENSE": ("Yann Collet",), "works/md5-plumb/LICENSE": ("Colin Plumb",), "works/singletons/LICENSE": ("Richard Eisenberg",), "works/lens/LICENSE": ("Edward Kmett",),
     "works/unicode-character-database/LICENSE": ("UNICODE LICENSE V3",), "works/unicode-data-ghc/LICENSE": ("Composewell",), "works/bsd-execvp/LICENSE": ("Regents of the University of California",),
-    "works/cc0/LICENSE": ("CC0 1.0 Universal",), "works/golang-crypto/LICENSE": ("The Go Authors",), "works/openbsd-bcrypt-pbkdf/LICENSE": ("Ted Unangst",),
+    "works/ed448-goldilocks/LICENSE": ("Cryptography Research, Inc.", "Permission is hereby granted, free of charge"), "works/hoehrmann-utf8-decoder/LICENSE": ("Bjoern Hoehrmann", "Permission is hereby granted, free of charge"),
+    "works/th-desugar/LICENSE": ("Richard Eisenberg", "Neither the name of the author"), "works/file-embed/LICENSE": ("Michael Snoyman", "Redistributions in binary form"), "works/HTTP/LICENSE": ("Warrick Gray", "Redistributions in binary form"),
+    "works/android-p256/LICENSE": ("The Android Open Source Project", "Redistributions in binary form"), "works/curve25519-donna/LICENSE": ("Code released into the public domain",), "works/ed25519-donna/LICENSE": ("Public domain by Andrew M.",),
+    "works/poly1305-donna/LICENSE": ("MIT or PUBLIC DOMAIN",), "works/argon2-reference/LICENSE": ("Dmitry Khovratovich", "CC0 1.0 Universal"), "works/blake2-reference/LICENSE": ("Samuel Neves", "CC0 1.0 Universal"),
+    "works/fast-pbkdf2/LICENSE": ("Joseph Birr-Pixton", "CC0 1.0 Universal"), "works/argon2-binding/LICENSE": ("Ollie Charles",), "works/web-routes/LICENSE": ("Jeremy Shaw",), "works/blaze-textual/LICENSE": ("MailRank, Inc.",),
+    "works/golang-crypto/LICENSE": ("The Go Authors",), "works/openbsd-bcrypt-pbkdf/LICENSE": ("Ted Unangst",),
     "works/utf8-string/LICENSE": ("Galois Inc.",), "works/blaze-builder-enumerator/LICENSE": ("Simon Meier",), "works/nginx-mime-types/LICENSE": ("Igor Sysoev",), "works/apache-mime-types/LICENSE": ("public domain",),
     "works/musl/LICENSE": ("Rich Felker", "MIT license"),
     "haskell/toml-parser-templates/LICENSE-alex": ("Simon Marlow",), "haskell/toml-parser-templates/LICENSE-happy": ("Simon Marlow",),
@@ -283,6 +289,7 @@ def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout):
     check_paths(tree, target)
     check_sources(tree, checkout, source_sha, tooling_sha, version)
     check_licences(tree, target, version, checkout)
+    forms.check(tree)
     check_directories(tree)
     check_required(tree, target)
     info = check_info(tree, target, version, state, source_sha, tooling_sha)

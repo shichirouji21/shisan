@@ -58,14 +58,14 @@ def make_archive(path, target, program=None, notice=None, more=None, tooling=TOO
     return {n: sha256_bytes(d) for n, d in files.items()}
 
 
-def make_input(directory, **how):
+def make_input(directory, run=RUN, **how):
     """What good jobs of every target leave."""
     for target in TARGETS:
         os.makedirs(os.path.join(directory, target))
         name = package.asset_name("v1.0.0", target)
         path = os.path.join(directory, target, name)
         members = make_archive(path, target, **how)
-        receipt = dict(copy.deepcopy(EXPECTED), tooling_sha=how.get("tooling", TOOLING), product="shisan", target=target, archive=name, sha256=sha256_file(path), members=members,
+        receipt = dict(copy.deepcopy(EXPECTED), tooling_sha=how.get("tooling", TOOLING), run=run, product="shisan", target=target, archive=name, sha256=sha256_file(path), members=members,
                        tools=TOOLS[target.split("-")[0]], checks=checks(target))
         with open(path + ".receipt.json", "w") as f:
             json.dump(receipt, f)

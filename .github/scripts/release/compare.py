@@ -1,7 +1,9 @@
 """Compares the archives of a release, file by file, with those that were tested before.
 
-  python3 compare.py --tested COLLECTION_JSON [--tested ...] --bundle DIR --tag vX.Y.Z
+  python3 compare.py --tested COLLECTION_JSON [--tested ...] --attached COLLECTION_JSON --bundle DIR --tag vX.Y.Z
 
+--attached is the record of the run that built the bundle. No run vouches for its own archives, so a tested record of that
+run is refused, whichever attempt it is of.
 COLLECTION_JSON is the record of a run that built and checked the same commit with the same scripts (collection.json);
 its receipts have the checksum of every file of each archive. An archive holds the scripts that made it, so a record from
 before a correction of the scripts does not fit. The rule, for each target:
@@ -23,7 +25,7 @@ import archive
 import collect
 import package
 import verify
-from common import TARGETS, Refused, read_text, require
+from common import TARGETS, Refused, read_text, require, sha256_file
 
 
 def differences(held, tested):
@@ -53,8 +55,23 @@ def tested_members(collections, tag, source_sha):
     return {t: [c["receipts"][t]["members"] for c in collections] for t in TARGETS}
 
 
-def compare(bundle, tag, collections, say):
+def run_of(record):
+    run = record.get("run")
+    require(isinstance(run, dict) and run.get("repository") and isinstance(run.get("run"), int), "a record does not say which run it is of")
+    return run["repository"], run["run"]
+
+
+def check_runs(bundle, attached, collections):
+    """The attached record is that of the bundle, and every tested one is of another run. Checksums alone cannot tell this:
+    two runs may well give the same bytes."""
+    require(attached.get("manifest_sha256") == sha256_file(os.path.join(bundle, "SHA256SUMS")), "this is not the record of the run that built this bundle")
+    own = run_of(attached)
+    require(own not in [run_of(c) for c in collections], "the run %d built these archives; its own record does not show that they were tested before" % own[1])
+
+
+def compare(bundle, tag, attached, collections, say):
     collect.check_bundle(bundle, tag)
+    check_runs(bundle, attached, collections)
     wrong = []
     for target in TARGETS:
         with tempfile.TemporaryDirectory() as d:
@@ -71,11 +88,12 @@ def compare(bundle, tag, collections, say):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tested", action="append", required=True)
+    ap.add_argument("--attached", required=True)
     ap.add_argument("--bundle", required=True)
     ap.add_argument("--tag", required=True)
     a = ap.parse_args()
     try:
-        compare(a.bundle, a.tag, [json.loads(read_text(c)) for c in a.tested], print)
+        compare(a.bundle, a.tag, json.loads(read_text(a.attached)), [json.loads(read_text(c)) for c in a.tested], print)
         print("every file is as tested; only %s records another build" % package.RECORD)
     except (Refused, ValueError) as e:
         sys.exit("compare: %s" % e)

@@ -38,7 +38,9 @@ elif what == 'inspect':
     if given['--id'] != str(release['id']) or release['draft'] == published:
         sys.exit('it is another release, or in another state')
     with open(given['--bundle'] + '/bundle.json') as f:
-        if json.load(f) != release['assets']['bundle.json']:
+        held = json.load(f)
+        held.pop('run')
+        if held != release['assets']['bundle.json']:
             sys.exit('the draft is not the bundle')
 """,
     "compare.py": """
@@ -46,6 +48,8 @@ given = list(zip(sys.argv[1::2], sys.argv[2::2]))
 load = lambda path: json.load(open(path))
 bundle = load(dict(given)['--bundle'] + '/bundle.json')
 tested = [load(path) for name, path in given if name == '--tested']
+if load(dict(given)['--attached'])['run'] != bundle['run'] or bundle['run'] in [t.get('run') for t in tested]:
+    sys.exit('compare: no run vouches for itself')
 for t in tested:
     if (t['source'], t['tooling']) != (bundle['source'], bundle['tooling']):
         sys.exit('compare: licenses/sources/release-scripts.tar')
@@ -137,7 +141,7 @@ class Walk(unittest.TestCase):
 
     def candidate(self):
         """The run of the accepted pull request."""
-        self.keep(runs={"401": {"attempt": 1, "good": True, "commit": self.git("rev-parse", "main"), "made": {"source": self.git("rev-parse", "main"), "tooling": self.git("rev-parse", "main"), "program": "p1"}}})
+        self.keep(runs={"401": {"attempt": 1, "good": True, "title": "candidate " + self.git("rev-parse", "main"), "commit": self.git("rev-parse", "main"), "made": {"source": self.git("rev-parse", "main"), "tooling": self.git("rev-parse", "main"), "program": "p1"}}})
 
     def take_scripts(self):
         self.run_block(self.of("### Take the scripts of main", 0))
@@ -256,6 +260,20 @@ class Walk(unittest.TestCase):
             self.step(8)
             self.step(8)
             self.assertEqual([r["good"] for r in self.held()["runs"].values() if r.get("mode") == "verify-published" or not r["good"]], [False, True, True])
+        self.in_every_shell(walk)
+
+    def test_step_2_never_takes_the_run_that_filled_the_draft(self):
+        """Repeated after the release, it still finds the candidate; and a record of the attaching run is refused."""
+        def walk():
+            self.steps(1, 2, 3, 4, 5, 6)
+            shutil.rmtree(self.work("candidate"))
+            self.step(2)
+            self.compared()
+            shutil.copy(self.work("attached", "collection.json"), self.work("candidate", "collection.json"))
+            self.assertIn("no run vouches for itself", self.run_block(self.of("## 6. ", 1), good=False))
+            shutil.rmtree(self.work("candidate"))
+            self.steps(7, 8, 2)
+            self.compared()
         self.in_every_shell(walk)
 
     def test_a_run_that_the_command_did_not_name(self):

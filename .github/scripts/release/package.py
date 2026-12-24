@@ -179,8 +179,9 @@ def notice(version, target):
 
 %s %s for %s. Shisan itself is under the MIT License (`%s/LICENSE`).
 
-The program contains code and data of other projects. `COMPONENTS.tsv` lists them with their licences and says which
-directory here has the texts. Files named `NOTICES-IN-SOURCE.txt` hold what the files of a project say about their
+The program contains code and data of other projects. `COMPONENTS.tsv` lists them and says which directory here has the
+texts. Its column `licence` has the name that the project itself declares, for a Haskell package in its package
+description. Where that name and the text differ, the text decides. Files named `NOTICES-IN-SOURCE.txt` hold what the files of a project say about their
 copyright holders or about the public domain. They were made by a search and may miss one; the sources are the
 authority. Those of the Haskell packages are in `sources/packages/`.
 

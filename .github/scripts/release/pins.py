@@ -53,6 +53,35 @@ GHC_LIBRARIES = {
     "transformers-0.6.1.1": "7904b49880da042ab0e3125ef4da8ba2322b7b5e13de13bc6a322e5e2670bc5c",
     "unix-2.8.7.0": "3c1256f4dcca630614312dca24be15db94a7cfdaf4584b4a90d6f4dbf3db2c23",
 }
+# The licence that each declares in its package description in that source, in its own words. Written by ghc_texts.py.
+GHC_DECLARED = {
+    "array-0.5.8.0": "BSD3",
+    "base-4.20.2.0": "BSD-3-Clause",
+    "binary-0.8.9.3": "BSD-3-Clause",
+    "bytestring-0.12.2.0": "BSD-3-Clause",
+    "containers-0.7": "BSD3",
+    "deepseq-1.5.0.0": "BSD3",
+    "directory-1.3.8.5": "BSD-3-Clause",
+    "exceptions-0.10.9": "BSD3",
+    "filepath-1.5.4.0": "BSD-3-Clause",
+    "ghc-bignum-1.3": "BSD3",
+    "ghc-boot-th-9.10.3": "BSD3",
+    "ghc-internal-9.1003.0": "BSD-3-Clause",
+    "ghc-prim-0.12.0": "BSD-3-Clause",
+    "integer-gmp-1.1": "BSD3",
+    "mtl-2.3.1": "BSD-3-Clause",
+    "os-string-2.0.7": "BSD-3-Clause",
+    "parsec-3.1.18.0": "BSD2",
+    "pretty-1.1.3.6": "BSD3",
+    "process-1.6.26.1": "BSD-3-Clause",
+    "rts-1.0.2": "BSD-3-Clause",
+    "stm-2.5.3.1": "BSD3",
+    "template-haskell-2.22.0.0": "BSD3",
+    "text-2.1.3": "BSD-2-Clause",
+    "time-1.12.2": "BSD-2-Clause",
+    "transformers-0.6.1.1": "BSD3",
+    "unix-2.8.7.0": "BSD3",
+}
 
 # GMP, linked into the program on every target and shipped as source (LGPL).
 GMP_VERSION = "6.3.0"

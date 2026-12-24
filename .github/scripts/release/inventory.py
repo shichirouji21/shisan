@@ -28,21 +28,38 @@ Component = collections.namedtuple("Component", "name version licence origin pla
 REVIEWED = "8dffc39378d1a654033f9eee13def3b3b51f1a603bafec47b331d4f318d276f0"
 
 # Code or data of other projects inside what is linked: name, version, licence, where it is, its text in licences/, targets.
+# The licence of a Haskell package is what that package declares; of anything else, what its text is. Code from a project
+# that has a row of its own, as a package or as one of GHC's libraries, is not listed again, and neither is code that is
+# compiled on other systems only (FreeBSD's strftime in unix-time, HighwayHash for POWER in xxHash).
 WORKS = (
     ("xxHash", "0.8.3", "BSD-2-Clause", "the hash function of GHC's runtime system (rts/xxhash.h) and of the package hashable", "xxhash-0.8.3.txt", "all"),
     ("unicode-character-database", "16.0.0, 15.1.0 and 10.0.0", "Unicode-3.0", "tables in GHC's libraries text and ghc-internal and in the package basement", "unicode-3.0.txt", "all"),
     ("unicode-data-ghc", "in ghc-9.10.3", "BSD-3-Clause", "the modules around those tables in ghc-internal", "unicode-data-ghc.txt", "all"),
     ("md5-plumb", "1993", "public domain", "the MD5 code in ghc-internal (cbits/md5.c), by Colin Plumb", "md5.txt", "all"),
-    ("singletons", "in ghc-9.10.3", "BSD-3-Clause", "class declarations in ghc-internal, copied from the package singletons", "singletons.txt", "all"),
-    ("lens", "in containers-0.7", "BSD-2-Clause", "alterF of Data.IntMap in GHC's library containers, from the package lens", "lens.txt", "all"),
+    ("singletons", "in ghc-9.10.3", "BSD3", "class declarations in ghc-internal, copied from the package singletons", "singletons.txt", "all"),
+    ("lens", "in containers-0.7", "BSD2", "alterF of Data.IntMap in GHC's library containers, from the package lens", "lens.txt", "all"),
     ("bsd-execvp", "in ghc-9.10.3", "BSD-4-Clause-UC", "a derivative of BSD's execvp in GHC's library unix (cbits/execvpe.c); the University of California withdrew the advertising clause in 1999", "bsd-execvp.txt", "all"),
-    ("cc0", "1.0", "CC0-1.0", "the text that Argon2, BLAKE2 and PBKDF2 in the package crypton refer to", "cc0-1.0.txt", "all"),
+    ("ed448-goldilocks", "in crypton-1.0.6", "MIT", "the code for Ed448 and X448 in the package crypton (Decaf, by Mike Hamburg)", "ed448-goldilocks.txt", "all"),
+    ("curve25519-donna", "in crypton-1.0.6", "public domain", "the code for X25519 in the package crypton, by Adam Langley", "curve25519-donna.txt", "all"),
+    ("ed25519-donna", "in crypton-1.0.6", "public domain", "the code for Ed25519 in the package crypton, by Andrew Moon", "ed25519-donna.txt", "all"),
+    ("poly1305-donna", "in crypton-1.0.6", "MIT or public domain", "parts of the code for Poly1305 in the package crypton, by Andrew Moon; used here as public domain", "poly1305-donna.txt", "all"),
+    ("android-p256", "in crypton-1.0.6", "BSD-3-Clause", "the code for the curve P-256 in the package crypton, from the Android Open Source Project", "android-p256.txt", "all"),
+    ("argon2-reference", "in crypton-1.0.6", "CC0-1.0 or Apache-2.0", "the reference code of Argon2 in the package crypton; used here under the CC0", "argon2-reference.txt", "all"),
+    ("blake2-reference", "in crypton-1.0.6", "CC0-1.0 or OpenSSL or Apache-2.0", "the reference code of BLAKE2 in the package crypton; used here under the CC0", "blake2-reference.txt", "all"),
+    ("fast-pbkdf2", "in crypton-1.0.6", "CC0-1.0", "the code for PBKDF2 in the package crypton, by Joseph Birr-Pixton", "fast-pbkdf2.txt", "all"),
+    ("argon2-binding", "in crypton-1.0.6", "BSD3", "the module Crypto.KDF.Argon2 of the package crypton started from the package argon2, by Ollie Charles", "argon2-binding.txt", "all"),
     ("golang-crypto", "in crypton-1.0.6", "BSD-3-Clause", "the Twofish code of the package crypton is based on that of Go", "golang-crypto.txt", "all"),
     ("openbsd-bcrypt-pbkdf", "in crypton-1.0.6", "ISC", "a port of OpenBSD's bcrypt_pbkdf in the package crypton", "openbsd-bcrypt-pbkdf.txt", "all"),
-    ("publicsuffixlist", "in http-client-0.7.19", "BSD-2-Clause", "the modules Network.PublicSuffixList in the package http-client, from the package publicsuffixlist", "publicsuffixlist.txt", "all"),
+    ("publicsuffixlist", "in http-client-0.7.19", "BSD3", "the modules Network.PublicSuffixList in the package http-client, from the package publicsuffixlist", "publicsuffixlist.txt", "all"),
     ("public-suffix-list", "2015-04-07", "MPL-2.0", "the data in those modules, generated from Mozilla's list; the list itself is sources/public-suffix-list.dat", "mpl-2.0.txt", "all"),
-    ("utf8-string", "in network-uri-2.6.4.2", "BSD-3-Clause", "two functions of the package network-uri, from the package utf8-string", "utf8-string.txt", "all"),
-    ("blaze-builder-enumerator", "in streaming-commons-0.2.3.1", "BSD-3-Clause", "Data.Streaming.ByteString.Builder in the package streaming-commons is adapted from it", "blaze-builder-enumerator.txt", "all"),
+    ("HTTP", "in http-client-0.7.19", "BSD3", "the module Network.HTTP.Proxy in the package http-client, from the package HTTP", "http.txt", "all"),
+    ("web-routes", "in http-types-0.12.4", "BSD3", "the first implementation of the path encoding in the package http-types, by Jeremy Shaw", "web-routes.txt", "all"),
+    ("th-desugar", "in th-abstraction-0.7.2.0", "BSD3", "the code for function types in the package th-abstraction, from the package th-desugar", "th-desugar.txt", "all"),
+    ("file-embed", "in th-compat-0.1.7", "BSD2", "a function of the package th-compat, modified from the package file-embed", "file-embed.txt", "all"),
+    ("hoehrmann-utf8-decoder", "2010", "MIT", "the decoder of UTF-8 in the package streaming-commons (cbits/text-helper.c), and the tables of its state machine in GHC's library text", "hoehrmann-utf8.txt", "all"),
+    ("blaze-textual", "in bytestring-0.12.2.0", "BSD3", "the writing of decimal numbers in GHC's libraries bytestring and text, from the package blaze-textual of MailRank, Inc.", "blaze-textual.txt", "all"),
+    ("utf8-string", "in network-uri-2.6.4.2", "BSD3", "two functions of the package network-uri, from the package utf8-string", "utf8-string.txt", "all"),
+    ("blaze-builder-enumerator", "in streaming-commons-0.2.3.1", "BSD3", "Data.Streaming.ByteString.Builder in the package streaming-commons is adapted from it", "blaze-builder-enumerator.txt", "all"),
     ("apache-mime-types", "in mime-types-0.1.2.2", "public domain", "the table of the package mime-types is generated from this list of Apache's and from the one of nginx", "apache-mime-types.txt", "all"),
     ("nginx-mime-types", "in mime-types-0.1.2.2", "BSD-2-Clause", "the other list that the table of the package mime-types is generated from", "nginx.txt", "all"),
     ("musl", pins.ALPINE_REVIEWED["musl"], "MIT", "strndup in GHC's runtime system (rts/RtsUtils.c) and, on Linux, the C library as Alpine builds it", "musl-1.2.5.txt", "all"),
@@ -57,6 +74,12 @@ STATED = (
     ("gnu-getopt", "GHC says that System.Console.GetOpt in base is a Haskell port of the GNU getopt library, by Sven Panne", "ghc/base-4.20.2.0"),
     ("gcc-response-files", "GHC says that the order of the cases in GHC.ResponseFile is taken from GCC", "ghc/ghc-internal-9.1003.0"),
     ("c2hs-gmodule", "GHC says that System.Posix.DynamicLinker in unix is derived from GModule.chs of c2hs, by M. Weber and M. Chakravarty", "ghc/unix-2.8.7.0"),
+    ("haskell-98-report", "GHC says that parts of its libraries are code of the Haskell 98 Report and of its addendum on foreign functions, whose terms are in the same text", "ghc/base-4.20.2.0"),
+    ("nhc12", "GHC says that the merge sort of Data.List was contributed to the compiler nhc12 by Thomas Nordin", "ghc/ghc-internal-9.1003.0"),
+    ("ghc", "bifunctors says that three functions on lists are taken from GHC", "ghc/rts-1.0.2"),
+    ("farsh", "xxHash says that the constant secret of its XXH3 is taken from FARSH", "works/xxHash"),
+    ("meta-async", "async says that two of its modules are by Meta Platforms, Inc., under the licence in its file LICENSE", "haskell/async-2.2.6"),
+    ("whirlpool-reference", "crypton says that its Whirlpool code is by Paulo Barreto and Vincent Rijmen, modified by Stijn van Drongelen", "haskell/crypton-1.0.6"),
     ("crypto-4.2", "crypton says that its DES module is a copy and its Blowfish module a descendant of those of the package Crypto", "haskell/crypton-1.0.6"),
     ("notmuch", "crypton says that a compiler macro in decaf/common.h is taken from libnotmuch", "haskell/crypton-1.0.6"),
     ("prim-ref", "primitive says that Data.Primitive.PrimVar is adapted from Edward Kmett's library prim-ref", "haskell/primitive-0.9.1.0"),
@@ -233,7 +256,7 @@ def licence_files(target, version, sources, own_licence, notice, relinking):
             library = "%s-%s" % (c.name, c.version)
             data = tracked("ghc/%s.txt" % library)
             require(sha256_bytes(data) == pins.GHC_LIBRARIES[library], "the licence text of GHC's library %s is another one" % library)
-            files[c.place + "/LICENSE"], licence = data, "BSD-3-Clause"
+            files[c.place + "/LICENSE"], licence = data, pins.GHC_DECLARED[library]
         elif c.name == "gcc-runtime":
             files[c.place + "/COPYING.RUNTIME"], files[c.place + "/COPYING3"] = tracked("gcc-runtime-exception-3.1.txt"), files["gmp/COPYINGv3"]
         elif c.place != "gmp":

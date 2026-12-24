@@ -31,7 +31,8 @@ def start(state, argv):
     inputs = dict(argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "-f")
     given = dict({k: "" for k in names.values()}, event="workflow_dispatch", repository=argv[argv.index("-R") + 1], ref="refs/heads/" + argv[argv.index("--ref") + 1], sha=commit("refs/heads/main"), default_branch="main",
                  pr_sha="", pr_repo="", waive_age=False, **{names[k]: v for k, v in inputs.items()})
-    run, number = {"attempt": 1, "good": False, "commit": given["sha"]}, str(state["next"])
+    # The title is the workflow's `run-name`.
+    run, number = {"attempt": 1, "good": False, "commit": given["sha"], "title": "%s %s" % (given["action"], given["tag"])}, str(state["next"])
     state["next"] += 1
     state["runs"][number] = run
     try:
@@ -53,6 +54,7 @@ def start(state, argv):
 def download(state, argv):
     number, name, into = argv[2], argv[argv.index("-n") + 1], argv[argv.index("-D") + 1]
     made = state["runs"][number]["made"]
+    made = dict(made, run=number)
     held = {"collection-1": {"collection.json": dict(made, receipts={"linux-x64": {"tools": {}}})}, "release-bundle-1": {"bundle.json": made, "SHA256SUMS": "sums"}}.get(name)
     if number in state["expired"] or held is None:
         sys.exit("no valid artifacts found to download")
@@ -75,7 +77,9 @@ def main(argv):
         print("" if not release else "%s\t%s" % (release["tag"], "Draft" if release["draft"] else "Latest"))
     elif what == "run list":
         found = [n for n, r in state["runs"].items() if r["commit"] == argv[argv.index("--commit") + 1] and (r["good"] or "--status" not in argv)]
-        print("\n".join(sorted(found, key=int, reverse=True)[:1 if "--limit" in argv else None]))
+        chosen = re.search(r'select\(\.displayTitle \| test\("([^"]+)"\)\)\]\[0\]', argv[argv.index("--jq") + 1]) if "--jq" in argv else None
+        found = [n for n in sorted(found, key=int, reverse=True) if not chosen or re.search(chosen.group(1), state["runs"][n]["title"])]
+        print("\n".join(found[:1] or ["null"]) if "--jq" in argv else "\n".join(found))
     elif what == "run view":
         print(state["runs"][argv[2]]["attempt"])
     elif what == "run watch":

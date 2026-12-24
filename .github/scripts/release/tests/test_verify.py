@@ -7,6 +7,7 @@ from unittest import mock
 
 import build
 import controls
+import forms
 import inventory
 import package
 import pins
@@ -155,9 +156,13 @@ class Paths(unittest.TestCase):
             write_text(os.path.join(d, verify.PROGRAM), "program")
             write_text(os.path.join(d, package.RECORD), "{}")
             passed = {n: mock.DEFAULT for n in ("check_layout", "check_program", "check_sources", "check_licences", "check_required", "check_info", "check_signatures")}
-            with mock.patch.multiple(verify, **passed), mock.patch.object(build, "check_tools"):
+            with mock.patch.multiple(verify, **passed), mock.patch.object(build, "check_tools"), mock.patch.object(forms, "check") as names:
                 whole = lambda: verify.check_tree(d, "linux-x64", "1.0.0", "candidate", "a", "b", "c")
                 whole()
+                names.assert_called_once_with(d)
+                names.side_effect = Refused("a wrong name")
+                self.assertRaises(Refused, whole)
+                names.side_effect = None
                 os.mkdir(os.path.join(d, "lib"))
                 with self.assertRaises(Refused) as e:
                     whole()
@@ -265,7 +270,7 @@ class Tables(unittest.TestCase):
             self.assertEqual({p.split("/")[1] for p in required if p.startswith("works/")}, works)
 
     def test_every_stated_origin_is_in_a_package_or_library_that_is_there(self):
-        there = {"haskell/%s-%s" % (p.name, p.version) for p in inventory.lock.read_lock() if p.use == "program"} | {"ghc/" + l for l in pins.GHC_LIBRARIES}
+        there = {"haskell/%s-%s" % (p.name, p.version) for p in inventory.lock.read_lock() if p.use == "program"} | {"ghc/" + l for l in pins.GHC_LIBRARIES} | {"works/" + n for n, _v, _l, _w, _t, on in inventory.WORKS if on == "all"}
         for name, _said, place in inventory.STATED:
             self.assertIn(place, there, name)
 

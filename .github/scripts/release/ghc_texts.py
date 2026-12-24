@@ -1,5 +1,6 @@
 """Writes licences/ghc/ from GHC's source: the licence of each of GHC's libraries and of its runtime system, and the
-copyright statements in their files.
+copyright statements in their files. Prints the checksum of each licence and the name that the library itself declares
+for it, for GHC_LIBRARIES and GHC_DECLARED in pins.py.
 
   python3 ghc_texts.py ghc-9.10.3-src.tar.xz
 
@@ -31,7 +32,7 @@ def place(library):
 
 def collect(archive):
     top = "ghc-%s/" % pins.GHC_VERSION
-    licences, said = {}, collections.OrderedDict()
+    licences, declared, said = {}, {}, collections.OrderedDict()
     places = {library: place(library) for library in pins.GHC_LIBRARIES}
     seen = set()
     with tarfile.open(archive) as t:
@@ -41,6 +42,10 @@ def collect(archive):
                 # A licence may be a link to another file of the source.
                 if name == below + "LICENSE" or library.startswith("rts-") and name == "LICENSE":
                     licences[library] = t.extractfile(m).read()
+                if m.isfile() and re.fullmatch(re.escape(below) + r"[^/]+\.cabal(\.in)?", name):
+                    named = re.findall(r"^license:[ \t]*(\S.*?)[ \t]*$", t.extractfile(m).read().decode("utf-8", "replace"), re.M | re.I)
+                    require(len(named) == 1 and library not in declared, "%s declares %s" % (library, ", ".join(named) or "no licence"))
+                    declared[library] = named[0]
                 if m.isfile() and name.startswith(below) and re.search(r"\.(hs|hsc|lhs|c|h|S|cmm|def)$", name) and not ELSEWHERE.search("/" + name):
                     seen.add(library)
                     for comment in inventory.COMMENT.findall(t.extractfile(m).read().decode("utf-8", "replace")):
@@ -48,15 +53,16 @@ def collect(archive):
                             if not all(OWN.search(line) for line in statement.splitlines()):
                                 said.setdefault(re.sub(r"\s+", " ", re.sub(r"^[\s*|{-]+", "", statement, flags=re.M)).strip(), []).append(name)
     require(set(licences) == set(places), "no licence of: %s" % ", ".join(sorted(set(places) - set(licences))))
+    require(set(declared) == set(places), "no declared licence of: %s" % ", ".join(sorted(set(places) - set(declared))))
     require(seen == set(places), "nothing was read of: %s" % ", ".join(sorted(set(places) - seen)))
-    return licences, said
+    return licences, declared, said
 
 
 def main():
     try:
         require(len(sys.argv) == 2, __doc__)
         require(sha256_file(sys.argv[1]) == pins.GHC_SOURCE[1], "this is not the pinned source of GHC")
-        licences, said = collect(sys.argv[1])
+        licences, declared, said = collect(sys.argv[1])
         for library, text in licences.items():
             with open(inventory.ghc_text(library), "wb") as f:
                 f.write(text)
@@ -64,6 +70,8 @@ def main():
         write_text(os.path.join(inventory.TEXTS, "ghc", inventory.NOTICES), head + "".join("%s\n    %s%s\n" % (s, f[0], " and %d more" % (len(f) - 1) if len(f) > 1 else "") for s, f in said.items()))
         for library in sorted(licences):
             print('    "%s": "%s",' % (library, sha256_file(inventory.ghc_text(library))))
+        for library in sorted(declared):
+            print('    "%s": "%s",' % (library, declared[library]))
     except Refused as e:
         sys.exit("ghc_texts: %s" % e)
 

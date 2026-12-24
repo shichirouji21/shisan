@@ -38,14 +38,24 @@ A project's code is inside the program when it is linked, when it is compiled in
 
 1. **What was linked.** Every object in the linker's map must have a known owner, or the build ends.
 2. **What it came from.** Every package that the program depends on in cabal's plan is listed, linked or not, because GHC copies code of one package into another without a trace in the map. The plan must agree with the lock (`program` or `build`) and with `GHC_LIBRARIES` in `pins.py`.
-3. **What was read.** `WORKS` lists code and data of other projects inside those packages, with their own terms. `STATED` lists origins that a project names without other terms than its own. Both come from reading, in December 2026, every line in the sources of the locked packages, of GHC's runtime system and of its libraries that says where something was copied, ported, adapted, derived or generated from, or that names a copyright holder. `REVIEWED` ties the lists to the lock that was read: another lock ends the build until it was read as well.
+3. **What was read.** `WORKS` lists code and data of other projects inside those packages, with their own terms, and every archive has their texts. `STATED` lists origins that a project names without other terms than its own. Both come from reading, in December 2026, every comment in the sources of the locked packages, of GHC's runtime system and of its libraries that speaks of an origin, a licence or a holder. `REVIEWED` ties the lists to the lock that was read: another lock ends the build until it was read as well.
 
-Two findings of that reading are easy to miss:
+The column `licence` of the table has the name that each project declares: a package in its package description, GHC's libraries in those of GHC's source (`GHC_DECLARED` in `pins.py`). Where the name and the shipped text differ, the text decides. `forms.py` holds every name against the conditions in the text beside it. It shares nothing with the code that writes the table, and it has GHC's names written down a second time. These differences were read and are upstream's:
+
+| Component | Declared | Its text |
+|---|---|---|
+| bifunctors, comonad, distributive, half, zlib, publicsuffixlist | BSD3 | has two conditions and none about endorsement |
+| time | BSD-2-Clause | asks for the notice in source code and forbids endorsement, and says nothing of binary form |
+
+Another difference ends the build, and so does one of these when it is gone.
+
+These findings are easy to miss:
 
 - GHC's binary distribution has the compiler's own licence in the place of each library's. The licences here come from GHC's source (`ghc_texts.py`).
 - The package http-client contains data generated from Mozilla's Public Suffix List, which is under the MPL 2.0. The archive has the list itself. The revision was found by comparing the data with the revisions of early 2015: this one has all of its 7,330 entries, and four more below `amazonaws.com`.
+- Four works come with a name of their licence or an address, and without its text: Decaf in crypton, the UTF-8 decoder of Björn Höhrmann in streaming-commons, and parts of th-desugar in th-abstraction and of file-embed in th-compat. The texts here come from those projects. A search by lines did not find these places, because the words and the name stood on different lines. The search has to go by whole comments.
 
-Where this ends: code that was copied without a word about it is not found. Snippets whose source is a public answer or an encyclopedia are not listed, nor are headers that are merely included. Alpine's packages have no pin, because Alpine keeps only the current build of each; the build ends when its musl or GCC is not of the version whose licence was read. The files `NOTICES-IN-SOURCE.txt` are made by a search and claim no completeness. All of this is an engineering reading of the licences and not legal advice.
+Where this ends: code that was copied without a word about it is not found. Code from a project that has a row of its own is not listed again. Nor is code that these three systems do not compile, such as the FreeBSD files in unix-time, which are for Windows. Snippets whose source is a public answer or an encyclopedia are not listed, nor are headers that are merely included. Alpine's packages have no pin, because Alpine keeps only the current build of each; the build ends when its musl or GCC is not of the version whose licence was read. The files `NOTICES-IN-SOURCE.txt` are made by a search and claim no completeness. All of this is an engineering reading of the licences and not legal advice.
 
 GMP is under the LGPL, which lets a user change it and link the program again. Each archive has its source, the source of everything else that is linked from source, these scripts, and `RELINKING.md`, which says how. Every build shows that it works: it links the program a second time with a GMP that announces itself, and runs it.
 
@@ -56,7 +66,7 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 | Check | What it shows |
 |---|---|
 | `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive with nothing behind its end |
-| `verify.py` | exactly the expected files, directories and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; [no place of a build machine](#places-of-a-build-machine) in the program; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
+| `verify.py` | exactly the expected files, directories and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; [no place of a build machine](#places-of-a-build-machine) in the program; every source against its pin or commit; every notice made again from those sources and compared byte for byte; the notices that are written down in `REQUIRED`, whatever the first comparison says; and every licence name against its text (`forms.py`) |
 | `controls.py` | faults planted in copies of the real archive, its files and its inventory, each refused for its own reason |
 | `runtime.py` | without a network: versions, help and errors, by a path, through a link and moved; which certificates are used; the tests of the executable from this repository, and that they fail for a stand-in |
 | the whole test suite | the program's own tests, built from the locked packages, on this target |
@@ -93,7 +103,7 @@ nix develop -c cabal run -v0 --offline shisan-test -- --list-tests | LC_ALL=C so
 
 The receipt of an archive has its checksum, that of every file in it, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes the receipts of all targets of one attempt or none. It asks each for every check that belongs to its target, asks all for the same tests, and makes the static checks again.
 
-`compare.py` compares a release with the runs that were tested before, file by file. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release. An archive holds the scripts that made it. When they are corrected after the tag, the record of the candidate no longer fits, and the tag needs [a new tested record](../../../docs/releasing.md#a-new-tested-record).
+`compare.py` compares a release with the runs that were tested before, file by file. It also takes the record of the run that built the release, and refuses that run as its own witness. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release. An archive holds the scripts that made it. When they are corrected after the tag, the record of the candidate no longer fits, and the tag needs [a new tested record](../../../docs/releasing.md#a-new-tested-record).
 
 After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything. The record, `public.json`, has an entry for each way of installing, also for one that failed: what mise or the guide selected, which system and CPU the installed program is for, and its checksum. A route passes only when these are those of the archive. One that could not be tried says why. A run that was cancelled may leave no record, and then nothing was verified. No file is left out of the comparison: mise keeps its own note beside the directory of a version, not in it.
 
@@ -112,6 +122,7 @@ After a publication `published.py` installs by the documented commands. It compa
 | `nixpkgs.nix`, `nixpkgs.json` | what the pinned nixpkgs has of the packages in the lock |
 | `build.py` | fetches the inputs; builds the program and the tests |
 | `inventory.py`, `ghc_texts.py`, `licences/` | whose code is inside; notices |
+| `forms.py` | holds the licence names in the table against the texts |
 | `package.py`, `RELINKING.md` | puts the archive together |
 | `archive.py`, `binary.py`, `verify.py`, `controls.py`, `runtime.py`, `live.py`, `check.py` | the checks above |
 | `other-ca.pem` | a CA that signed nothing, for the checks of trust; its key does not exist any more |
