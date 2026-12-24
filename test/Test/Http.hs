@@ -20,7 +20,7 @@ import Network.HTTP.Types (decodePath)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
-import Shisan.App (World (..), run)
+import Shisan.App (World (..), realWorld, run)
 import Shisan.Fetch
 import Shisan.Http
 import Test.Failures (wholeConfiguration)
@@ -157,14 +157,21 @@ tlsTests =
 
 -- | Serve a constructed network with one server for each provider.
 withProviders :: Network -> ((Provider -> Endpoint) -> IO a) -> IO a
-withProviders network use = go [minBound .. maxBound] []
+withProviders network = withBehaviours (\p received send -> send (respond network p received))
+
+-- | One server for each provider, with a behaviour for each.
+withBehaviours :: (Provider -> Received -> (ByteString -> IO ()) -> IO ()) -> ((Provider -> Endpoint) -> IO a) -> IO a
+withBehaviours behaviour use = go [minBound .. maxBound] []
   where
     go providers ports = case providers of
       [] -> use (\p -> maybe (error "no server") (`plainAt` p) (lookup p ports))
-      p : rest -> withServer (serveAs p) (\number _ -> go rest ((p, number) : ports))
-    serveAs p received send = send $ case network (parsed p received) of
-      Right (Response n hs b) -> reply n [TE.encodeUtf8 (k <> ": " <> v) | (k, v) <- hs] b
-      Left _ -> reply 500 [] "PROVIDER-TEXT"
+      p : rest -> withServer (behaviour p) (\number _ -> go rest ((p, number) : ports))
+
+-- | The answer of a constructed network, as bytes.
+respond :: Network -> Provider -> Received -> ByteString
+respond network p received = case network (parsed p received) of
+  Right (Response n hs b) -> reply n [TE.encodeUtf8 (k <> ": " <> v) | (k, v) <- hs] b
+  Left _ -> reply 500 [] "PROVIDER-TEXT"
 
 -- | The request as the program made it.
 parsed :: Provider -> Received -> Request
@@ -248,6 +255,24 @@ limits =
       (result, ms) <- timed (run world {runMicros = 1_000_000} [])
       (o, _) <- output
       bounded result o ms
+  , testCase "a rate source that never answers leaves time for the holdings" $ do
+      -- the limits of the program, all a tenth as long
+      let tenth = (`div` 10)
+          behaviour p received send
+            | p == Frankfurter = threadDelay 20_000_000
+            | otherwise = threadDelay 100_000 >> send (respond ordinary p received)
+      withBehaviours behaviour $ \endpoints -> do
+        fetch <- newFetch defaultLimits {exchangeMicros = tenth (exchangeMicros defaultLimits)} endpoints Nothing
+        (world, output) <- fakeWorld wholeConfiguration fetch
+        (result, ms) <- timed (run world {runMicros = tenth (runMicros realWorld), rateMicros = tenth (rateMicros realWorld)} ["--currency", "DKK"])
+        (o, e) <- output
+        (result, e) @?= (3, "")
+        -- every quantity is there, and the rate is the only gap
+        amounts <- out <$> runWith (instead ordinary [((== Frankfurter) . provider, Left Unreachable)]) wholeConfiguration ["--currency", "DKK"]
+        [l | l <- T.lines o, "│" `T.isPrefixOf` l] @?= [l | l <- T.lines amounts, "│" `T.isPrefixOf` l]
+        length [() | l <- T.lines o, "! " `T.isPrefixOf` l] @?= 1
+        assertContains "no exchange rate" o
+        assertBool ("took " <> show ms <> " ms") (ms < 3300)
   , testCase "an exchange rate that cannot be interrupted leaves no time for the rest" $ do
       (world, output) <- fakeWorld wholeConfiguration (\_ -> uninterruptibleMask_ (threadDelay 4_000_000) >> pure (Left TimedOut))
       (result, ms) <- timed (run world {runMicros = 1_000_000} ["--currency", "DKK"])

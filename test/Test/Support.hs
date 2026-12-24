@@ -145,6 +145,7 @@ fakeWorld config fetch = do
           , writeOut = \t -> modifyIORef' out (<> t)
           , writeError = \t -> modifyIORef' err (<> t)
           , runMicros = 20_000_000
+          , rateMicros = 20_000_000
           }
   pure (world, (,) <$> readIORef out <*> readIORef err)
 

@@ -19,6 +19,8 @@ tests =
     [ testCase "the check sees the names it looks for" $ do
         names "x :: Double -> Float -- no Double" @?= ["x", "Double", "Float"]
         names "Double' _ _ -> wrong" @?= ["Double'", "_", "_", "wrong"]
+        names "f \"--rewards\" (x :: Double) -- Float" @?= ["f", "x", "Double"]
+        names "g \"a \\\" -- b\" writeFile '\"' system" @?= ["g", "writeFile", "system"]
     , testCase "no module uses binary floating point" $ do
         found <- uses (\_ n -> n `elem` ["Double", "Float", "CDouble", "CFloat", "realToFrac", "toRealFloat", "fromRational", "sqrt"])
         found @?= []
@@ -53,6 +55,19 @@ importsOf prefixes = do
   files <- sources
   pure [(file, line) | (file, text) <- files, line <- T.lines text, "import " `T.isPrefixOf` line, any (`T.isInfixOf` line) (map (" " <>) prefixes)]
 
--- | The identifiers of a line of Haskell, without its comment.
+-- | The identifiers of a line of Haskell, without its strings and its
+-- comment. Two hyphens inside a string do not start a comment.
 names :: Text -> [Text]
-names line = filter (not . T.null) (T.split (\c -> not (isAlphaNum c || c == '_' || c == '\'')) (fst (T.breakOn "--" line)))
+names line = filter (not . T.null) (T.split (\c -> not (isAlphaNum c || c == '_' || c == '\'')) (T.pack (code (T.unpack line))))
+  where
+    code text = case text of
+      '-' : '-' : _ -> ""
+      '\'' : '"' : '\'' : rest -> ' ' : code rest
+      '"' : rest -> ' ' : string rest
+      c : rest -> c : code rest
+      "" -> ""
+    string text = case text of
+      '\\' : _ : rest -> string rest
+      '"' : rest -> ' ' : code rest
+      _ : rest -> string rest
+      "" -> ""

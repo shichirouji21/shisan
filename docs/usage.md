@@ -80,3 +80,7 @@ If the table is wider than the terminal, each coin gets a block of its own inste
 Usually one to ten seconds. Fetching stops after 30 seconds at the latest; starting and printing add about a tenth of a second. What has not arrived by then is unavailable.
 
 One request may take 14 seconds. If it times out or the connection breaks, it is tried once more. An answer is not asked for again, even if it is an error.
+
+With `--currency`, the exchange rate is fetched first and gets six of the 30 seconds at most. If its source does not answer in that time, the amounts are still read, and only the prices and values are unavailable.
+
+Prices are fetched one after another. If one of them hangs, the prices after it can run out of time, so several unavailable prices may have a single cause.

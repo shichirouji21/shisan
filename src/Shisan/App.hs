@@ -56,6 +56,10 @@ data World = World
   , writeError :: Text -> IO ()
   , runMicros :: Int
     -- ^ the time limit for everything that is fetched
+  , rateMicros :: Int
+    -- ^ the part of it that the exchange rate may use. The rate comes before
+    -- everything else, so a source that hangs must not use up the time of the
+    -- others.
   }
 
 realWorld :: World
@@ -79,6 +83,7 @@ realWorld =
     , writeOut = write stdout
     , writeError = write stderr
     , runMicros = 30_000_000
+    , rateMicros = 6_000_000
     }
   where
     -- UTF-8 whatever the locale says
@@ -151,11 +156,11 @@ report world wantedView wantedCurrency entries = do
   start <- getMonotonicTimeNSec
   fetch <- retrying <$> connect world
   let remaining = (\t -> runMicros world - elapsedMicros start t) <$> getMonotonicTimeNSec
-      within lanes = remaining >>= \micros -> gather micros lanes
+      within limit lanes = remaining >>= \micros -> gather (min limit micros) lanes
   answer <-
     if wantedCurrency == usd
       then pure Nothing
-      else Just . maybe (RateFailed OutOfTime) id . firstOf <$> within [[readRate fetch wantedCurrency]]
+      else Just . maybe (RateFailed TimedOut) id . firstOf <$> within (rateMicros world) [[readRate fetch wantedCurrency]]
   case answer of
     Just (NotOffered offered) ->
       1 <$ writeError world ("shisan: the ECB rates have no such currency; choose USD, " <> T.intercalate ", " (filter (/= currencyCode usd) offered) <> "\n")
@@ -165,7 +170,7 @@ report world wantedView wantedCurrency entries = do
           positions = [[Left <$> readPosition fetch e] | e <- wanted]
           -- one after another, to stay within the source's request rate
           quotes = [Right <$> quoteFor fetch e | e <- wanted, rateFailure == Nothing]
-      results <- within (positions <> [quotes])
+      results <- within (runMicros world) (positions <> [quotes])
       time <- clock world
       style <- screen world
       let (positionLanes, quoteLanes) = splitAt (length wanted) results
