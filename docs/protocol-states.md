@@ -44,7 +44,7 @@ Read from Koios: `utxo` and `rewards_available` of the stake account, or the bal
 | Fresh receive address of a funded wallet | the payment address is unknown | not asked for: the stake address comes from the address itself | [CIP-19][cip19] | a base address that the chain has not seen leads to its funded account |
 | Stake credential never seen | empty list | known zero | [Koios][koios], measured | a credential that was never seen is a known zero |
 | Holds ADA, stake key not registered or deregistered | `not registered` with its `utxo` | known, reward zero | [Koios][koios], measured on 14 accounts | a key that holds ADA without being registered |
-| Not registered, but with rewards | contradictory answer | missing | [ledger rules][cardano-ledger] | answers that do not fit together or are malformed |
+| Not registered, but with rewards | contradictory answer: a key can only be deregistered once its rewards are zero | missing | [ledger rule][cardano-ledger] | answers that do not fit together or are malformed |
 | `total_balance` is not the sum of the two parts | the fields changed their meaning | missing | [Koios][koios] | answers that do not fit together or are malformed |
 | Lifetime rewards and withdrawals, deposit, refund | nonzero fields beside the others | not used | [Koios][koios] | unspent outputs plus the reward account, each once |
 | Address without a stake credential | enterprise address | own balance, reward not applicable | [CIP-19][cip19] | an enterprise address: its own balance and no reward |
