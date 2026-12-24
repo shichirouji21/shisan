@@ -119,7 +119,7 @@ python3 .github/scripts/release/compare.py --tested "$WORK/candidate/collection.
 GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --id "$RELEASE" --bundle "$WORK/bundle"
 ```
 
-The archives are built twice, so the first command matters. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. If it finds another program, nobody has tested that program: do not publish, and see [below](#when-a-step-fails).
+The archives are built twice, so the first command matters. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
 
 Read the draft on GitHub once: title, notes and files.
 
@@ -177,7 +177,18 @@ done
 
 This is for a draft only. Look at the first line that it prints: it has to be `true`.
 
-**The comparison in step 6 finds a difference.** Do not publish. If another program came out, find out why; if it is to be released, the whole candidate check has to run on exactly these files, and somebody has to decide it. Another difference means that an input changed.
+**The comparison in step 6 finds a difference.** Do not publish.
+
+- *Another program.* The most likely cause is the machine that built it. GitHub replaces its runner images, and with them Xcode, and Alpine its packages. When that happens between the candidate and the release, the same commit gives other bytes, and the rule stops you as it should. Compare the tools in the two records, from the tested candidate and from this run:
+
+  ```sh
+  for record in "$WORK/candidate/collection.json" "$WORK/attached/collection.json"; do
+    python3 -c 'import json, sys; [print(target, json.dumps(receipt["tools"], sort_keys=True)) for target, receipt in sorted(json.load(open(sys.argv[1]))["receipts"].items())]' "$record"
+  done
+  ```
+
+  If the tools differ, that explains it, and a new candidate run on the same commit tests the new program: start it as in step 2, then compare again with `--tested` for both records. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
+- *Another file.* An input changed that should be fixed by the commit. Find out which.
 
 **The workflow or its scripts have a defect.** Correct them on `main` with a reviewed pull request, and set `TOOLING` to the new commit of `main`. The tag stays: the source comes from the tag, the scripts from `main`. Then go on with step 5, with an empty draft.
 

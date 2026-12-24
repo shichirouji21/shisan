@@ -15,10 +15,11 @@ After installing, write a [configuration](configuration.md).
 
 Intel Macs are not supported: there is no archive for them, and the pinned nixpkgs of the flake does not cover them.
 
-The program needs two things from the system:
+The program needs these things from the system:
 
 - **A CA bundle.** Shisan verifies every certificate against the file that `SSL_CERT_FILE` names or, if that is not set, against the system's bundle in one of the [usual places](data-sources-and-privacy.md#connections). macOS brings one. On Linux it is usually the package `ca-certificates`, which small container images lack. Without a bundle Shisan contacts nobody and says so. The archives contain no certificates.
-- **On macOS, libraries of macOS itself:** libSystem, libiconv, libcharset, libffi and the Security framework. The Linux program is static and uses no library of the distribution.
+- **On macOS, libraries of macOS itself:** libSystem, libiconv, libcharset, libffi and the Security framework.
+- **On Linux, the files that say how names are resolved:** the program is static and uses no library of the distribution. It reads `/etc/resolv.conf` and `/etc/hosts` itself and ignores plugins that `/etc/nsswitch.conf` names.
 
 ## mise
 
