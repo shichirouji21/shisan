@@ -1,0 +1,10 @@
+╭──────┬─────────────┬─────────────┬─────────────┬────────╮
+│ coin │      amount │   price USD │   value USD │ reward │
+├──────┼─────────────┼─────────────┼─────────────┼────────┤
+│ BTC  │ unavailable │ unavailable │ unavailable │    n/a │
+├──────┴─────────────┴─────────────┼─────────────┼────────┤
+│ total INCOMPLETE                 │ unavailable │        │
+╰──────────────────────────────────┴─────────────┴────────╯
+
+! BTC: mempool.space did not answer in time; try again
+! BTC: CoinPaprika is limiting requests; wait a few minutes and try again

@@ -1,0 +1,124 @@
+cabal-version:      3.0
+name:               shisan
+version:            1.0.0
+synopsis:           Crypto portfolio value and current staking rewards in the terminal
+description:
+  Shisan reads the public addresses you configure and shows what the holdings
+  are worth now and how much staking reward has accumulated and is not yet
+  withdrawn. It only reads public data: it never asks for a key and never
+  submits a transaction.
+homepage:           https://github.com/shichirouji21/shisan
+license:            MIT
+license-file:       LICENSE
+author:             shichirouji21
+maintainer:         shichirouji21
+category:           Finance
+build-type:         Simple
+extra-source-files: config.example.toml
+tested-with:        GHC == 9.10.3
+
+common shared
+  default-language:   GHC2021
+  default-extensions: DerivingStrategies LambdaCase OverloadedStrings PartialTypeSignatures
+  ghc-options:        -Wall -Wcompat -Wincomplete-uni-patterns -Wincomplete-record-updates
+                      -Wredundant-constraints -Wunused-packages -Wno-partial-type-signatures
+  build-depends:      base >=4.20 && <5
+
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:
+    Shisan.Address
+    Shisan.App
+    Shisan.Base58
+    Shisan.Bech32
+    Shisan.Chain.Bitcoin
+    Shisan.Chain.Cosmos
+    Shisan.Cli
+    Shisan.Config
+    Shisan.Decimal
+    Shisan.Fetch
+    Shisan.Gather
+    Shisan.Http
+    Shisan.Market
+    Shisan.Render
+    Shisan.Report
+    Shisan.Version
+  other-modules:    Paths_shisan
+  autogen-modules:  Paths_shisan
+  c-sources:        cbits/terminal.c
+  build-depends:
+    , aeson               ^>=2.2
+    , bytestring
+    , case-insensitive
+    , containers
+    , crypton             ^>=1.0
+    , crypton-connection  ^>=0.4
+    , crypton-x509-store
+    , http-client         ^>=0.7
+    , http-client-tls     ^>=0.3
+    , http-types
+    , memory
+    , scientific
+    , text
+    , time
+    , tls                 ^>=2.1
+    , toml-parser         ^>=2.0
+    , transformers
+
+executable shisan
+  import:           shared
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:    shisan, text
+  -- Arguments such as +RTS are ordinary (invalid) arguments, never runtime options.
+  ghc-options:      -threaded -rtsopts=ignoreAll
+
+test-suite shisan-test
+  import:             shared
+  type:               exitcode-stdio-1.0
+  hs-source-dirs:     test
+  main-is:            Main.hs
+  other-modules:
+    Test.Address
+    Test.App
+    Test.Bitcoin
+    Test.Cli
+    Test.Config
+    Test.Cosmos
+    Test.Decimal
+    Test.Executable
+    Test.Failures
+    Test.Http
+    Test.Loopback
+    Test.Market
+    Test.Render
+    Test.Report
+    Test.Structure
+    Test.Support
+    Test.Synthetic
+  build-tool-depends: shisan:shisan
+  build-depends:
+    , aeson
+    , bytestring
+    , containers
+    , crypton
+    , crypton-x509
+    , crypton-x509-store
+    , directory
+    , filepath
+    , hourglass
+    , http-types
+    , memory
+    , network
+    , process
+    , shisan
+    , tasty
+    , tasty-hunit
+    , tasty-quickcheck
+    , temporary
+    , text
+    , time
+    , tls
+    , transformers
+  ghc-options:        -threaded

@@ -1,0 +1,13 @@
+╭──────┬────────┬───────────┬───────────╮
+│ coin │ reward │ price USD │ value USD │
+├──────┼────────┼───────────┼───────────┤
+│ ATOM │  0.078 │      4.00 │      0.31 │
+│ AVAX │      1 │     20.00 │     20.00 │
+├──────┴────────┴───────────┼───────────┤
+│ total                     │     20.31 │
+╰───────────────────────────┴───────────╯
+
+- ATOM: rewards in other denominations are outstanding too; they are not valued here
+- AVAX: priced as avax-avalanche, the only active coin with this symbol; set price_id = "avax-avalanche" to keep it so
+Prices of 2026-12-24 07:00 UTC
+Powered by CoinPaprika

@@ -1,0 +1,44 @@
+# Example configuration for shisan.
+#
+# Copy it to ~/.config/shisan/config.toml (or $XDG_CONFIG_HOME/shisan/config.toml),
+# keep the tables you need and put in your own public addresses.
+#
+# The addresses below are synthetic: they are made of repeated bytes and belong
+# to nobody. Never put a private key or a seed phrase in this file.
+
+[BTC]
+address = "bc1qzyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3h8ffkz"
+
+[ETH]
+address = "0x2222222222222222222222222222222222222222"
+# What you have staked and not taken out again, in ETH. Remove the key if you
+# have no staked position.
+staked_principal = "1.00"
+
+[SOL]
+address = "4Ss5JMkXAD9Z7cktFEdrqeMuT6jGMF1pVozTyPHZ6zT4"
+# Everything you moved into your stake accounts, the rent reserve included.
+staked_principal = "25.00228288"
+# Optional: read exactly these stake accounts instead of searching for them.
+# staking_address = ["4WnNSfDXkWSnFi1PgXxn8X8fhFwU2Jhe4Df82mL9rKmm"]
+
+[ADA]
+address = "addr1q9zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3z9g4z52329g4z52329g4z52329g4z52329g4z52329g4zsfn7etv"
+
+[DOT]
+address = "12vtRLBU8RxaPMU9yBJ1TdkotAP6gjDB4eX3YEDS9xCVmDyj"
+
+[ATOM]
+address = "cosmos1venxvenxvenxvenxvenxvenxvenxvenx7jla5p"
+
+[ALGO]
+address = "O53XO53XO53XO53XO53XO53XO53XO53XO53XO53XO53XO53XO533UQZUII"
+# Optional: what you deposited in the staking pools and have not taken out.
+# staked_principal = "1000"
+
+# Any other coin is entered by hand. manual_amount is everything you hold,
+# rewards included; manual_rewards says how much of it is reward.
+[AVAX]
+manual_amount = "100"
+manual_rewards = "1"
+price_id = "avax-avalanche"

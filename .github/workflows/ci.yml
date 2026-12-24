@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  nix:
+    name: nix (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      # The commit under test: the pull request's head, not a merge commit.
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+
+      - name: Show the checked-out commit
+        run: |
+          echo "expected $COMMIT"
+          echo "checked out $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+
+      - name: nix flake check
+        run: nix flake check -L
+
+      - name: nix build
+        run: nix build -L
+
+      - name: shisan --version
+        run: ./result/bin/shisan --version
+
+      - name: Development test suite
+        run: |
+          export CABAL_DIR="$RUNNER_TEMP/cabal"
+          nix develop -c cabal test all --offline --test-show-details=direct

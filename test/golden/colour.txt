@@ -1,0 +1,26 @@
+[2m╭──────┬──────────────┬──────────────┬────────────────┬──────────────╮[0m
+[2m│[0m [1;32mcoin[0m [2m│[0m       [1;32mamount[0m [2m│[0m    [1;32mprice USD[0m [2m│[0m      [1;32mvalue USD[0m [2m│[0m       [1;32mreward[0m [2m│[0m
+[2m├──────┼──────────────┼──────────────┼────────────────┼──────────────┤[0m
+[2m│[0m [1mBTC[0m  [2m│[0m        1.25  [2m│[0m   47,960.12  [2m│[0m     59,950.15  [2m│[0m         [2mn/a[0m  [2m│[0m
+[2m│[0m [1mETH[0m  [2m│[0m  1.23456789‡ [2m│[0m    2,950.00  [2m│[0m      3,641.98‡ [2m│[0m  0.14285714* [2m│[0m
+[2m│[0m [1mSOL[0m  [2m│[0m          10  [2m│[0m      200.00  [2m│[0m      2,000.00  [2m│[0m [1;33munavailable[0m  [2m│[0m
+[2m│[0m [1mADA[0m  [2m│[0m [1;33munavailable[0m  [2m│[0m      0.1286  [2m│[0m   [1;33munavailable[0m  [2m│[0m [1;33munavailable[0m  [2m│[0m
+[2m│[0m [1mDOT[0m  [2m│[0m   5[1;33m partial[0m  [2m│[0m        5.00  [2m│[0m 25.00[1;33m partial[0m  [2m│[0m <0.00000001  [2m│[0m
+[2m│[0m [1mALGO[0m [2m│[0m   1,000,000  [2m│[0m        0.30~ [2m│[0m    300,000.00~ [2m│[0m          12† [2m│[0m
+[2m│[0m [1mAVAX[0m [2m│[0m         100  [2m│[0m [1;33munavailable[0m  [2m│[0m   [1;33munavailable[0m  [2m│[0m           1  [2m│[0m
+[2m│[0m [1mDUST[0m [2m│[0m <0.00000001  [2m│[0m       0.001  [2m│[0m         <0.01  [2m│[0m           0  [2m│[0m
+[2m├──────┴──────────────┴──────────────┼────────────────┼──────────────┤[0m
+[2m│[0m [1mtotal[0m[1;33m INCOMPLETE[0m                   [2m│[0m   [1m365,617.12‡~[0m [2m│[0m              [2m│[0m
+[2m╰────────────────────────────────────┴────────────────┴──────────────╯[0m
+
+[1;33m! [0mADA: Koios is limiting requests; wait a few minutes and try again
+[1;33m! [0mDOT: directly nominated; unpaid era rewards are not computed
+[1;33m! [0mAVAX: CoinPaprika has no active coin with the symbol AVAX; set price_id if it is listed under another symbol
+- SOL reward: set staked_principal to see the reward
+- ETH: a pending exit is counted at its highest possible amount
+* computed from your staked_principal; it is only as right as that figure
+† counts a partial unstake as principal first; set staked_principal if you have withdrawn rewards
+‡ includes a pending exit at its highest possible amount
+~ uses a price quote that is more than an hour old
+[2mPrices of 2026-12-23 11:00 to 2026-12-24 12:00 UTC[0m
+[2mPowered by CoinPaprika[0m

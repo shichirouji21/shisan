@@ -1,0 +1,23 @@
+╭──────┬──────────────┬──────────────┬───────────────╮
+│ coin │       reward │    price USD │     value USD │
+├──────┼──────────────┼──────────────┼───────────────┤
+│ ETH  │  0.14285714* │    2,950.00  │      421.43*  │
+│ SOL  │ unavailable  │      200.00  │ unavailable   │
+│ ADA  │ unavailable  │      0.1286  │ unavailable   │
+│ DOT  │ <0.00000001  │        5.00  │       <0.01   │
+│ ALGO │          12† │        0.30~ │        3.60†~ │
+│ AVAX │           1  │ unavailable  │ unavailable   │
+│ DUST │           0  │       0.001  │        0.00   │
+├──────┴──────────────┴──────────────┼───────────────┤
+│ total INCOMPLETE                   │     425.03*†~ │
+╰────────────────────────────────────┴───────────────╯
+
+! SOL: set staked_principal to see the reward
+! ADA: Koios is limiting requests; wait a few minutes and try again
+! AVAX: CoinPaprika has no active coin with the symbol AVAX; set price_id if it is listed under another symbol
+- ETH: a pending exit is counted at its highest possible amount
+* computed from your staked_principal; it is only as right as that figure
+† counts a partial unstake as principal first; set staked_principal if you have withdrawn rewards
+~ uses a price quote that is more than an hour old
+Prices of 2026-12-23 11:00 to 2026-12-24 12:00 UTC
+Powered by CoinPaprika
