@@ -26,7 +26,7 @@ readBitcoin fetch address = either (unread . Failed Mempool) id <$> runExceptT r
         Position
           { parts = counted (funded confirmed - spent confirmed) :| []
           , reward = NotApplicable
-          , notes = ["unconfirmed transactions are not counted yet" | funded pending /= 0 || spent pending /= 0]
+          , notes = [HoldingNote "unconfirmed transactions are not counted yet" | funded pending /= 0 || spent pending /= 0]
           }
     answer = withObject "address" $ \o -> do
       echoed <- o .: "address"

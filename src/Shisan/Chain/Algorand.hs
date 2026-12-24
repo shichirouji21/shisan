@@ -55,7 +55,7 @@ readAlgorand fetch address principal = either unread id <$> runExceptT reading
         Position
           { parts = counted amount' :| [stakePart]
           , reward = earned'
-          , notes = ["a pool's reward token has accumulated too; it is not valued here" | any ((> 0) . tokens) stakes]
+          , notes = [Note "a pool's reward token has accumulated too; it is not valued here" | any ((> 0) . tokens) stakes]
           }
 
     stakeIn at pool = do

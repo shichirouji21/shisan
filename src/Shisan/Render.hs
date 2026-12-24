@@ -233,7 +233,7 @@ below report shown sums =
     <> [faint "Powered by CoinPaprika" | Just _ <- [times]]
   where
     about = maybe "" (<> ": ")
-    remarked row = [ticker row <> ": " <> t | t <- remarks row]
+    remarked row = [ticker row <> ": " <> t | Just t <- map (noteIn (view report)) (remarks row)]
     -- in the portfolio view an unknown reward is explained without being a gap
     otherProblems =
       [ ticker row <> " reward: " <> problemText p

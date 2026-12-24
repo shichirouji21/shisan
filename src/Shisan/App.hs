@@ -235,7 +235,7 @@ assemble time rateUsed entry position quote =
         }
     pinned q =
       let i = priceIdText (quoteId q)
-      in "priced as " <> i <> ", the only active coin with this symbol; set price_id = \"" <> i <> "\" to keep it so"
+      in Note $ "priced as " <> i <> ", the only active coin with this symbol; set price_id = \"" <> i <> "\" to keep it so"
 
 -- | Older quotes are marked in the table. The source updates every few
 -- minutes.

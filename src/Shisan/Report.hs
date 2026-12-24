@@ -5,6 +5,8 @@ module Shisan.Report
     Position (..)
   , Part (..)
   , Reward (..)
+  , Note (..)
+  , noteIn
   , counted
   , rewarded
   , unread
@@ -51,9 +53,19 @@ data Position a = Position
   { parts :: !(NonEmpty (Part a))
     -- ^ never empty: a holding of nothing is a part that was read as zero
   , reward :: !(Reward a)
-  , notes :: ![Text]
+  , notes :: ![Note]
   }
   deriving stock (Eq, Show, Functor)
+
+-- | A remark for the lines below the table. One that is about the holding
+-- alone has no place in the rewards view, which does not show the holding.
+data Note = Note !Text | HoldingNote !Text
+  deriving stock (Eq, Show)
+
+noteIn :: View -> Note -> Maybe Text
+noteIn view note = case note of
+  Note t -> Just t
+  HoldingNote t -> if view == Portfolio then Just t else Nothing
 
 data Part a
   = Counted !(Set Mark) !a
@@ -184,7 +196,7 @@ data Row = Row
   , held :: !Holding
   , earned :: !(Reward Rational)
   , price :: !(Either Problem Price)
-  , remarks :: ![Text]
+  , remarks :: ![Note]
   }
   deriving stock (Eq, Show)
 

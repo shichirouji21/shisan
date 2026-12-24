@@ -76,8 +76,8 @@ readPolkadot fetch address = either (unread . Failed PolkadotRpc) id <$> runExce
         { parts = counted own :| counted pendingReward : [Missing p | Just p <- [problem]]
         , reward = maybe (rewarded pendingReward) RewardUnknown problem
         , notes =
-            ["a slash of the nomination pool that is not yet taken from this account is already subtracted" | pendingSlash > 0]
-              <> ["the pool reward is still too small to be claimed" | pendingReward > 0, tooSmall]
+            [HoldingNote "a slash of the nomination pool that is not yet taken from this account is already subtracted" | pendingSlash > 0]
+              <> [Note "the pool reward is still too small to be claimed" | pendingReward > 0, tooSmall]
         }
 
 -- | The position forms whose figures would be incomplete or wrong. The checks

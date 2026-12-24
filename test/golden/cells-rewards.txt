@@ -15,7 +15,7 @@
 ! SOL: set staked_principal to see the reward
 ! ADA: Koios is limiting requests; wait a few minutes and try again
 ! AVAX: CoinPaprika has no active coin with the symbol AVAX; set price_id if it is listed under another symbol
-- ETH: a pending exit is counted at its highest possible amount
+- ETH: another remark
 * computed from your staked_principal; it is only as right as that figure
 † counts a partial unstake as principal first; set staked_principal if you have withdrawn rewards
 ~ uses a price quote that is more than an hour old

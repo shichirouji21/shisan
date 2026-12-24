@@ -119,7 +119,7 @@ readEthereum fetch address principal = either (unread . Failed EthereumRpc) id <
       Position
         { parts = counted own :| stakeParts <> exitParts <> [Missing unknownPool | not expected]
         , reward = if expected then earned' else RewardUnknown unknownPool
-        , notes = ["a pending exit is counted at its highest possible amount" | Counted marks' _ <- exitParts, UpperBound `Set.member` marks']
+        , notes = [HoldingNote "a pending exit is counted at its highest possible amount" | Counted marks' _ <- exitParts, UpperBound `Set.member` marks']
         }
       where
         (stakeParts, earned') = case staked of

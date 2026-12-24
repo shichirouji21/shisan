@@ -48,7 +48,7 @@ readSolana fetch wallet selection principal = do
             Right value -> let (problems, r) = overPrincipal 0 False principal value in (counted value : map Missing problems, r)
       in Position (walletPart own :| stakeParts) earned' [namedOnly | Named _ <- [selection]]
   where
-    namedOnly = "only the stake accounts named in staking_address are read; others of this wallet are not looked for"
+    namedOnly = Note "only the stake accounts named in staking_address are read; others of this wallet are not looked for"
 
     -- an account that does not exist holds nothing
     walletPart found = case found of

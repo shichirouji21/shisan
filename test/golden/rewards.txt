@@ -12,7 +12,6 @@
 │ total                      │  682.41*† │
 ╰────────────────────────────┴───────────╯
 
-- ETH: a pending exit is counted at its highest possible amount
 - ATOM: rewards in other denominations are outstanding too; they are not valued here
 - ALGO: a pool's reward token has accumulated too; it is not valued here
 - AVAX: priced as avax-avalanche, the only active coin with this symbol; set price_id = "avax-avalanche" to keep it so

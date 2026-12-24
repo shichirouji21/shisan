@@ -128,22 +128,22 @@ Read at one finalized block of Asset Hub: free and reserved balance, holds, bond
 - A Polkadot slash that is reported but not yet applied to the pool appears in no read of the account.
 - A provider that serves an old state of its chain, and an upgrade that keeps the shape of an answer.
 
-[esplora]: https://github.com/Blockstream/esplora/blob/master/API.md
+[esplora]: https://github.com/Blockstream/esplora/blob/ecb8e3fc9e3cc15bde14cfb21c392988f35fa27e/API.md
 [sdk-bank]: https://docs.cosmos.network/sdk/v0.53/build/modules/bank
 [sdk-staking]: https://docs.cosmos.network/sdk/v0.53/build/modules/staking
 [sdk-dist]: https://docs.cosmos.network/sdk/v0.53/build/modules/distribution
 [sdk-withdraw]: https://github.com/cosmos/cosmos-sdk/blob/v0.53.4/x/distribution/keeper/delegation.go
 [sdk-page]: https://github.com/cosmos/cosmos-sdk/blob/v0.53.4/types/query/pagination.go
-[cip19]: https://github.com/cardano-foundation/CIPs/blob/master/CIP-0019/README.md
+[cip19]: https://github.com/cardano-foundation/CIPs/blob/f5edbd86a704225b7782cf172bec9e90e385dd11/CIP-0019/README.md
 [koios]: https://api.koios.rest/
-[cardano-ledger]: https://github.com/IntersectMBO/cardano-ledger
+[cardano-ledger]: https://github.com/IntersectMBO/cardano-ledger/blob/ee2f709102d1aeab90997d2fb402e2cfbcbba91b/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Deleg.hs
 [sol-multi]: https://solana.com/docs/rpc/http/getmultipleaccounts
 [sol-gpa]: https://solana.com/docs/rpc/http/getprogramaccounts
 [sol-accounts]: https://solana.com/docs/core/accounts/account-structure
 [sol-stake]: https://solana.com/docs/references/staking/stake-accounts
-[sol-state]: https://github.com/solana-program/stake
-[reti-registry]: https://github.com/algorandfoundation/reti/blob/dev/contracts/contracts/validatorRegistry.algo.ts
-[reti-pool]: https://github.com/algorandfoundation/reti/blob/dev/contracts/contracts/stakingPool.algo.ts
+[sol-state]: https://github.com/solana-program/stake/blob/7a1183783748e0a10b627096444aed3e979e11b9/interface/src/state.rs
+[reti-registry]: https://github.com/algorandfoundation/reti/blob/588e5348fb4b2bf6d2fbed240bb908f495a4c7ea/contracts/contracts/validatorRegistry.algo.ts
+[reti-pool]: https://github.com/algorandfoundation/reti/blob/588e5348fb4b2bf6d2fbed240bb908f495a4c7ea/contracts/contracts/stakingPool.algo.ts
 [algod]: https://developer.algorand.org/docs/rest-apis/algod/
 [kiln-integration]: https://sourcify.dev/server/v2/contract/1/0x0843359caE1187b432eEb26E1B40c3a2B2374D7E?fields=sources
 [kiln-queue]: https://sourcify.dev/server/v2/contract/1/0xC57a4B65fc95BefB4f29E81A03fF3FEb037D3B0D?fields=sources

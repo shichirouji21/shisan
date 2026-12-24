@@ -67,7 +67,7 @@ everything =
         [ whole "BTC" (125 % 100) NotApplicable (4796011615246089 % 10 ^ (11 :: Int))
         , (whole "ETH" (12345678901234567 % 10 ^ (16 :: Int)) (Reward (Set.singleton FromPrincipal) (1 % 7)) 2950)
             { held = Whole (Figure (Set.singleton UpperBound) (12345678901234567 % 10 ^ (16 :: Int)))
-            , remarks = ["a pending exit is counted at its highest possible amount"]
+            , remarks = [HoldingNote "a pending exit is counted at its highest possible amount", Note "another remark"]
             }
         , (whole "SOL" 10 (RewardUnknown (Principal "set staked_principal to see the reward")) 200)
         , Row "ADA" (Unknown (Failed Koios RateLimited :| [])) (RewardUnknown (Failed Koios RateLimited)) (Right (Price Set.empty (1286 % 10000) (addUTCTime (-90) noon))) []

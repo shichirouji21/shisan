@@ -41,7 +41,7 @@ readCosmos fetch address = either (unread . Failed CosmosHub) id <$> runExceptT 
         Position
           { parts = counted liquid :| [counted (sum delegated), counted (sum (concat unbonding)), counted rewards]
           , reward = rewarded rewards
-          , notes = ["rewards in other denominations are outstanding too; they are not valued here" | foreignRewards]
+          , notes = [Note "rewards in other denominations are outstanding too; they are not valued here" | foreignRewards]
           }
 
 native :: Text
