@@ -169,16 +169,19 @@ Read the log first, and write down what failed. A failed check is looked into an
 
 **The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
 
-**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. If it was cancelled or its runner was lost, the log may lack that; the first command below shows it. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, empty the draft and run step 5 again:
+**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. If it was cancelled or its runner was lost, the log may lack that; the first command below shows it. Write down the names and digests. Find out who or what changed the draft. Removing files of a release is the decision of the repository's owner, also in a draft. With that decision, look at the release once more:
 
 ```sh
 gh release view "$TAG" -R "$REPO" --json isDraft,assets --jq '.isDraft, (.assets[] | "\(.digest) \(.name)")'
+```
+
+The first line has to be `true`: only then is it still a draft. If it is `false`, stop here, because the files are public and final. Otherwise empty the draft, and run step 5 again:
+
+```sh
 gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name' | while read -r name; do
   gh release delete-asset "$TAG" "$name" -R "$REPO" --yes
 done
 ```
-
-This is for a draft only. Look at the first line that it prints: it has to be `true`.
 
 **The comparison in step 6 finds a difference.** Do not publish.
 
