@@ -52,7 +52,7 @@ gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candi
 gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING"
 ```
 
-This run refuses to build when `main` is no longer the commit of the release. Before the tag the release then starts again with the new commit. After the tag, make [a new tested record](#a-new-tested-record) instead.
+The run refuses to build when `main` is no longer the commit of the release. If nothing is tagged yet, start the release again with the new commit. If the tag exists, make [a new tested record](#a-new-tested-record) instead.
 
 ## 3. Tag the commit
 
@@ -201,7 +201,7 @@ done
   done
   ```
 
-  If the tools differ, that explains it. Make [a new tested record](#a-new-tested-record), which tests the new program, and compare again with both records. The files stay in the draft meanwhile. If the new record has yet another program, empty the draft and run step 5 again. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
+  If the tools differ, that explains it. Make [a new tested record](#a-new-tested-record), which tests the new program, and compare again with both records. The files can stay in the draft meanwhile. If the new record has yet another program, empty the draft and run step 5 again. If the tools are the same, the build is not repeatable, and somebody has to find out why before anything is released.
 - *Only `licenses/sources/release-scripts.tar`.* The record is from before a change of the scripts. Make [a new tested record](#a-new-tested-record), and compare with that one alone.
 - *Another file.* An input changed that should be fixed by the commit. Find out which.
 
@@ -213,7 +213,7 @@ git fetch origin && git checkout --detach origin/main && TOOLING=$(git rev-parse
 
 The tag and `COMMIT` stay: the source comes from the tag, the scripts from `main`.
 
-- *Before the publication* the candidate's record does not count any more, because every archive holds the scripts that made it. Make [a new tested record](#a-new-tested-record). Then go on with step 4 if there is no draft yet, otherwise with step 5 and an empty draft.
+- *Before the publication* the candidate's record no longer counts, because every archive holds the scripts that made it. Make [a new tested record](#a-new-tested-record). Then go on with step 4 if there is no draft yet, otherwise with step 5 and an empty draft.
 - *After the publication* no archive is built any more. Go on with step 8.
 
 **The tagged commit has a defect.** A tag is not moved. Leave the draft unpublished, and release the correction under the next version.
@@ -245,7 +245,7 @@ gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candi
 for name in TOOLING CANDIDATE; do eval "echo $name=\$$name"; done >> "$WORK/values"
 ```
 
-Step 6 now compares with this record. If the scripts have not changed, give it the old one as well, with a second `--tested`: then a file that changed between the two shows too. If they have changed, leave the old one out. It stays the evidence of what was tested before, and it belongs to the handoff.
+Step 6 now compares with this record. If the scripts have not changed, give it the old one as well, with a second `--tested`, to see any file that changed between the two. If they have changed, leave the old one out. Either way, keep it with the handoff as evidence of what was tested before.
 
 ## Rehearsing
 
