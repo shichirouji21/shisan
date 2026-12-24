@@ -13,7 +13,7 @@ mkdir -p ~/.config/shisan
 cp config.example.toml ~/.config/shisan/config.toml
 ```
 
-The addresses in the example are made of repeated bytes and belong to nobody. Replace them, and delete the tables you do not need.
+The addresses in the example are made of repeated bytes and belong to nobody. Replace them, and delete the tables you do not need. Used as it is, the example gives an INCOMPLETE total, because no stake is behind its `staked_principal` values.
 
 ## Tables
 
