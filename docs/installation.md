@@ -1,6 +1,6 @@
 # Installation
 
-How to install Shisan with mise, from a release archive or with Nix, on which systems, and what an archive holds.
+Shisan can be installed with mise, from a release archive or with Nix.
 
 Releases from v1.0.0 on carry an archive for each supported system. The commands for mise and for installing by hand work once the version is on the [releases page](https://github.com/shichirouji21/shisan/releases). Nix needs no release.
 
@@ -65,7 +65,7 @@ Shisan is now installed, but your shell cannot find it yet. Link it into a direc
 mkdir -p "$HOME/.local/bin" && ln -s "$directory/bin/shisan" "$HOME/.local/bin/shisan"
 ```
 
-`ln` replaces nothing. If it says that the file exists, look at what is there. To switch to a new version, first remove the link of the old one.
+`ln` does not replace an existing file. If it says that there is one, look at what it is. To switch to a new version, first remove the link of the old one.
 
 Try it:
 

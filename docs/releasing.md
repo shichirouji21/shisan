@@ -4,15 +4,15 @@ How a maintainer turns an accepted commit into a published release with its arch
 
 Nothing is public until step 7. Until then every step can be stopped, and [when a step fails](#when-a-step-fails) says how to go on. After it the files of the release are final: nothing is replaced or removed.
 
-Each of these is a state of its own, and none implies the next: the candidate has passed, the commit is on `main` at GitHub, the tag exists, the release is published, the public downloads are verified.
+None of these states implies the next: the candidate has passed, the commit is on `main` at GitHub, the tag exists, the release is published, the public downloads are verified.
 
 ## Before
 
-- **The version is declared.** `shisan.cabal` is its only home in the code. The badge in the README, the heading in `CHANGELOG.md`, the commands in [Installation](installation.md) and three tests repeat it. The release workflow compares them before it builds anything.
+- **The version is declared.** In the code it is only in `shisan.cabal`. The badge in the README, the heading in `CHANGELOG.md`, the commands in [Installation](installation.md) and three tests repeat it, and the release workflow compares them before it builds anything.
 - **The pull request is accepted, and its release run is green.** The run built and checked the archives from the head commit of the pull request, without a tag.
-- **Its tests are those of the Nix build.** The run shows that all three systems ran the same tests. It does not show that none is missing. The person who prepares the release therefore compares the names of the tests with those of the Nix build, once, at the commit of that run. The names are in `tests.txt` in the run's artifact `evidence-macos-arm64-1`, where the last number is the attempt, and the command is in [the packaging notes](../.github/scripts/release/README.md#the-test-suite). It prints nothing when they are the same.
-- **`main` at GitHub is exactly that commit.** The archives, receipts and reviews belong to its full number. So `main` has to reach it by a fast-forward. The three merge buttons of GitHub make another commit: do not use them for the last pull request before a release. `git push origin COMMIT:refs/heads/main` from a clone does it, if nobody has moved `main` since.
-- **The live check of the figures is done.** The release workflow shows that the program reaches its sources. That its figures are right is the comparison in the [maintainer guide](maintainer.md#live-checks). The person who releases owes it, with a program built from this commit. Do it again if a provider or a protocol has changed since.
+- **Its tests are those of the Nix build.** The run shows that all three systems ran the same tests, but not that none is missing. So the person who prepares the release compares the names of the tests with those of the Nix build, once, at the commit of that run. The names are in `tests.txt` in the run's artifact `evidence-macos-arm64-1`, where the last number is the attempt, and the command is in [the packaging notes](../.github/scripts/release/README.md#the-test-suite). It prints nothing when they are the same.
+- **`main` at GitHub is exactly that commit.** The archives, receipts and reviews belong to its full number, so `main` has to reach it by a fast-forward. The three merge buttons of GitHub make another commit: do not use them for the last pull request before a release. `git push origin COMMIT:refs/heads/main` from a clone does it, if nobody has moved `main` since.
+- **The live check of the figures is done.** The release workflow shows that the program reaches its sources. Whether its figures are right is what the comparison in the [maintainer guide](maintainer.md#live-checks) shows. The person who releases is responsible for it, with a program built from this commit. Do it again if a provider or a protocol has changed since.
 
 You need `git`, `python3`, and `gh` signed in as someone who may write to the repository. The commands were tried with `gh` 2.108.0, in bash and zsh. Run them in one shell, in this order. Go on only when a command ends without an error and says what is described here.
 
@@ -120,7 +120,7 @@ python3 .github/scripts/release/compare.py --tested "$WORK/candidate/collection.
 GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --id "$RELEASE" --bundle "$WORK/bundle"
 ```
 
-The archives are built twice, so the first command matters. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
+The first command is needed because the archives are built twice. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. The rule for the program is: equal to a tested one, otherwise stop. If the command finds another program, nobody has tested it: do not publish, and see [below](#when-a-step-fails).
 
 Read the draft on GitHub once: title, notes and files.
 
@@ -147,7 +147,7 @@ gh run watch "$VERIFY" -R "$REPO" --exit-status
 
 On each system this downloads the release without credentials by the commands of [Installation](installation.md), compares it with the kept checksums, runs it, and installs it with mise, with a version and without. It builds and uploads nothing.
 
-A green run is not the verdict. The run also ends green when a command could not be tried as written. Read the verdict for each system in the summary of the run:
+The run also ends green when a command could not be tried as written, so read the verdict for each system in the summary of the run:
 
 - `PASSED`: every command ran as it is written.
 - `INCOMPLETE`: the mise command without a version is still held back, because the release is younger than 24 hours. The result names the time when that ends.
@@ -155,7 +155,7 @@ A green run is not the verdict. The run also ends green when a command could not
 
 ## 9. A day later: the mise command without a version
 
-The person who released owes this. After the time that step 8 named, run step 8 again, with the same values. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
+The person who released is responsible for this too. After the time that step 8 named, run step 8 again, with the same values. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
 
 ## When a step fails
 

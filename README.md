@@ -68,7 +68,7 @@ Intel Macs are not supported. Releases from v1.0.0 on carry an archive for each 
 mise use -g github:shichirouji21/shisan
 ```
 
-mise installs the newest release that is at least 24 hours old. A fixed version, [an archive by hand](docs/installation.md#a-release-archive-by-hand) and running without installing are in [Installation](docs/installation.md).
+mise installs the newest release that is at least 24 hours old. To stay on a fixed version, to install [an archive by hand](docs/installation.md#a-release-archive-by-hand) or to run Shisan without installing it, see [Installation](docs/installation.md).
 
 ### Declarative (Nix)
 
