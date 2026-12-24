@@ -49,24 +49,26 @@ The signs after some figures are explained below the table in every run.
 ## 🔗 Dependencies
 
 - **Internet access** to the [public data sources](docs/data-sources-and-privacy.md).
-- **A CA bundle** in one of the usual system places, or named by `SSL_CERT_FILE`.
+- **A CA bundle** from the system, or one that `SSL_CERT_FILE` names. macOS has one; on Linux it is usually the package `ca-certificates`.
 
-The Nix package brings everything else.
+The release archives and the Nix package bring everything else.
 
 ## 🖥️ Supported Platforms
 
-- **macOS:** Apple Silicon (ARM64), built and tested.
-- **Linux:** x86-64, built and tested. The flake also offers ARM64, which has not been tested yet.
+- **macOS:** Apple Silicon (ARM64).
+- **Linux:** ARM64 and x86-64.
 
-Intel Macs are not covered, because the pinned nixpkgs no longer supports them. There are no prebuilt binaries yet; they are planned.
+Intel Macs are not supported. Releases from v1.0.0 on carry an archive for each supported system; [Installation](docs/installation.md#systems) says what each is tested on.
 
 ## 📦 Install
 
-### Without installing (Nix)
+### Imperative (mise)
 
 ```sh
-nix run github:shichirouji21/shisan -- --help
+mise use -g github:shichirouji21/shisan
 ```
+
+mise installs the newest release that is at least 24 hours old. A fixed version, [an archive by hand](docs/installation.md#a-release-archive-by-hand) and running without installing are in [Installation](docs/installation.md).
 
 ### Declarative (Nix)
 
@@ -126,12 +128,14 @@ Prices come from CoinPaprika's free plan, which is for personal use only.
 
 ## 📚 Documentation
 
+- [Installation](docs/installation.md): systems, mise, archives by hand, Nix.
 - [Configuration](docs/configuration.md): the file, every key, and how to fix an error.
 - [Usage](docs/usage.md): options, how to read the table, exit statuses.
 - [Coins and staking](docs/coins-and-staking.md): what is counted for each coin, and what is not.
 - [Rewards and principal](docs/rewards-and-principal.md): what counts as a current reward, and how to keep `staked_principal` right.
 - [Data sources and privacy](docs/data-sources-and-privacy.md): who is asked, what they learn, their terms.
 - [Maintainer guide](docs/maintainer.md): structure, tests, live checks.
+- [Releasing](docs/releasing.md): the steps from an accepted commit to a verified release.
 - [Protocol states](docs/protocol-states.md): when a figure stops meaning what it normally means.
 
 ## ⚖️ License

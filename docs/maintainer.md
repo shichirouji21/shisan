@@ -51,7 +51,12 @@ git diff test/golden
 
 Test data keeps the structure of real answers, with made-up amounts and addresses of repeated bytes. Every field that an adapter must not use is nonzero and different from the ones it must use. Do not commit captured answers or real addresses.
 
-CI runs the same commands on Linux and macOS. It makes no live checks.
+Two workflows run on every pull request:
+
+- **CI** runs the commands above on Linux x86-64, Linux ARM64 and macOS ARM64. It asks no provider.
+- **The release workflow** builds the release archives for the same three systems and checks them. Its last check is live: on each system the packaged program asks all nine providers, with the synthetic addresses of `config.example.toml`. This shows that they are reached with verified certificates, and not that figures are right. A run can fail because a provider does. [The packaging notes](../.github/scripts/release/README.md#what-is-checked) say how to tell that from a defect.
+
+A provider that blocks the runners or objects to these requests is a reason to change that check, not to repeat it.
 
 ## Live checks
 
@@ -73,4 +78,6 @@ Useful comparisons: another explorer for BTC, ADA and DOT; for ATOM a withdrawal
 
 ## Releases
 
-The version is in `shisan.cabal` and nowhere else in the code. The badge in the README and the changelog repeat it. There are no release archives yet.
+The version is in `shisan.cabal` and nowhere else in the code. The README, the changelog, [Installation](installation.md) and three tests repeat it, and the release workflow compares them.
+
+[Releasing](releasing.md) has the steps from an accepted commit to a verified release. [The packaging notes](../.github/scripts/release/README.md) say how the archives are built, whose code is in them, and how to change an input. The release build has its own set of packages in `.github/scripts/release/packages.lock.tsv`, at the versions of the pinned nixpkgs. When `flake.lock` changes, change that lock as well.

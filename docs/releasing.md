@@ -1,0 +1,201 @@
+# Releasing
+
+How a maintainer turns an accepted commit into a published release with its archives. How the archives are built and checked is in [the packaging notes](../.github/scripts/release/README.md).
+
+Nothing is public until step 7. Until then every step can be stopped, and [when a step fails](#when-a-step-fails) says how to go on. After it the files of the release are final: nothing is replaced or removed.
+
+Each of these is a state of its own, and none implies the next: the candidate has passed, the commit is on `main` at GitHub, the tag exists, the release is published, the public downloads are verified.
+
+## Before
+
+- **The version is declared.** `shisan.cabal` is its only home in the code. The badge in the README, the heading in `CHANGELOG.md`, the commands in [Installation](installation.md) and three tests repeat it. The release workflow compares them before it builds anything.
+- **The pull request is accepted, and its release run is green.** The run built and checked the archives from the head commit of the pull request, without a tag.
+- **`main` at GitHub is exactly that commit.** The archives, receipts and reviews belong to its full number. So `main` has to reach it by a fast-forward. The three merge buttons of GitHub make another commit: do not use them for the last pull request before a release. `git push origin COMMIT:refs/heads/main` from a clone does it, if nobody has moved `main` since.
+- **The live check of the figures is done.** The release workflow shows that the program reaches its sources. That its figures are right is the comparison in the [maintainer guide](maintainer.md#live-checks). The person who releases owes it, with a program built from this commit. Do it again if a provider or a protocol has changed since.
+
+You need `git`, `python3`, and `gh` signed in as someone who may write to the repository. The commands were tried with `gh` 2.108.0, in bash and zsh. Run them in one shell, in this order. Go on only when a command ends without an error and says what is described here.
+
+## 1. Check the commit
+
+```sh
+REPO=shichirouji21/shisan
+WORK=$HOME/shisan-release
+mkdir "$WORK" && git clone "https://github.com/$REPO.git" "$WORK/source" && cd "$WORK/source"
+```
+
+```sh
+COMMIT=$(git rev-parse HEAD)
+TOOLING=$COMMIT
+VERSION=$(sed -n 's/^version: *//p' shisan.cabal)
+TAG=v$VERSION
+python3 .github/scripts/release/preflight.py source . "$TAG" && echo "$COMMIT"
+git ls-remote --tags origin && gh release list -R "$REPO"
+```
+
+Compare all 40 digits of the commit with the accepted one. The last line prints the existing tags and releases: `$TAG` must not be among them.
+
+`TOOLING` is the commit whose scripts and workflow run. It is the commit of the release, unless a defect in the scripts was corrected on `main` later.
+
+## 2. Get the record of the tested candidate
+
+```sh
+gh run list -R "$REPO" --workflow release-binaries.yml --commit "$COMMIT" --json databaseId,attempt,event,conclusion
+CANDIDATE=$(gh run list -R "$REPO" --workflow release-binaries.yml --commit "$COMMIT" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+ATTEMPT=$(gh run view "$CANDIDATE" -R "$REPO" --json attempt --jq .attempt)
+gh run download "$CANDIDATE" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/candidate"
+```
+
+`collection.json` holds the receipts: the checksum of every file in each tested archive, and every check that ran. GitHub keeps it for 90 days. If it is gone, use the copy that was kept with the handoff, or start a new candidate run with `gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build`.
+
+## 3. Tag the commit
+
+```sh
+git tag -a "$TAG" -m "Shisan $VERSION" "$COMMIT"
+git push origin "refs/tags/$TAG"
+```
+
+```sh
+GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py commit --repo "$REPO" --tag "$TAG"
+```
+
+The last command asks GitHub and prints the commit again.
+
+## 4. Create the empty draft
+
+The notes are the version's section of the changelog.
+
+```sh
+awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > "$WORK/notes.md"
+test -s "$WORK/notes.md" && cat "$WORK/notes.md"
+gh release create "$TAG" -R "$REPO" --draft --verify-tag --title "Shisan $VERSION" --notes-file "$WORK/notes.md"
+```
+
+GitHub lists a new draft only after some seconds. This prints its number:
+
+```sh
+RELEASE=$(GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py draft --repo "$REPO" --tag "$TAG" --commit "$COMMIT") && echo "$RELEASE"
+```
+
+## 5. Build, check and attach
+
+```sh
+ATTACH=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=build-and-attach -f release_tag="$TAG" \
+  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" | grep -oE '[0-9]+$') && echo "$ATTACH"
+```
+
+This starts the run and prints its number. If it prints none, look on the Actions page of the repository whether the run has started, and take the number at the end of its address. Do not take the newest run of a list: it may be another one. Then wait for it:
+
+```sh
+gh run watch "$ATTACH" -R "$REPO" --exit-status
+```
+
+The run finds the empty draft, builds the archives again from the tag, checks them like a candidate, puts them and `SHA256SUMS` into the draft, downloads them again and compares. It does not publish.
+
+Keep what you need to go on in another shell. To resume, run `. "$HOME/shisan-release/values"` and `cd "$WORK/source"`:
+
+```sh
+for name in REPO WORK COMMIT TOOLING VERSION TAG CANDIDATE RELEASE ATTACH; do eval "echo $name=\$$name"; done > "$WORK/values"
+```
+
+## 6. Inspect the draft and keep the checksums
+
+```sh
+ATTEMPT=$(gh run view "$ATTACH" -R "$REPO" --json attempt --jq .attempt)
+gh run download "$ATTACH" -R "$REPO" -n "release-bundle-$ATTEMPT" -D "$WORK/bundle"
+gh run download "$ATTACH" -R "$REPO" -n "collection-$ATTEMPT" -D "$WORK/attached"
+MANIFEST=$(shasum -a 256 < "$WORK/bundle/SHA256SUMS" | cut -d' ' -f1) && echo "$MANIFEST"
+echo "MANIFEST=$MANIFEST" >> "$WORK/values"
+```
+
+The bundle is the trusted copy: it comes from the run and not from the release. Its three archives and `SHA256SUMS` are what the release has to hold, and the checksum of `SHA256SUMS` is what the public files are measured by later. The run prints it in its summary as well. Keep the directory `$WORK` somewhere safe before you go on.
+
+Compare the archives with the tested candidate, file by file, and then the draft with the bundle:
+
+```sh
+python3 .github/scripts/release/compare.py --tested "$WORK/candidate/collection.json" --bundle "$WORK/bundle" --tag "$TAG"
+```
+
+```sh
+GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --id "$RELEASE" --bundle "$WORK/bundle"
+```
+
+The archives are built twice, so the first command matters. Only `licenses/BUILD-INFO.json` may differ, because it records its own build. If it finds another program, nobody has tested that program: do not publish, and see [below](#when-a-step-fails).
+
+Read the draft on GitHub once: title, notes and files.
+
+## 7. Publish
+
+```sh
+gh release edit "$TAG" -R "$REPO" --draft=false --latest
+```
+
+```sh
+GH_TOKEN=$(gh auth token) python3 .github/scripts/release/github.py inspect --repo "$REPO" --tag "$TAG" --commit "$COMMIT" --id "$RELEASE" --bundle "$WORK/bundle" --published
+```
+
+## 8. Verify what is public
+
+```sh
+VERIFY=$(gh workflow run release-binaries.yml -R "$REPO" --ref main -f action=verify-published -f release_tag="$TAG" \
+  -f expected_source_sha="$COMMIT" -f expected_tooling_sha="$TOOLING" -f expected_manifest_sha256="$MANIFEST" | grep -oE '[0-9]+$') && echo "$VERIFY"
+```
+
+```sh
+gh run watch "$VERIFY" -R "$REPO" --exit-status
+```
+
+On each system this downloads the release without credentials by the commands of [Installation](installation.md), compares it with the kept checksums, runs it, and installs it with mise, with a version and without. It builds and uploads nothing. The summary of the run has a verdict for each system:
+
+- `PASSED`: every command ran as it is written.
+- `INCOMPLETE`: the mise command without a version is still held back, because the release is younger than 24 hours. The result names the time when that ends.
+- a failed job: see below.
+
+## 9. A day later: the mise command without a version
+
+The person who released owes this. After the time that step 8 named, run step 8 again, with the same values. All systems then have to say `PASSED`. Only this shows that the README's command works as a reader types it.
+
+## When a step fails
+
+Read the log first, and write down what failed. A failed check is looked into and not run again until it passes.
+
+**Before the tag (steps 1 and 2).** Nothing has happened. Correct the cause in a pull request, and start again with the new commit.
+
+**A push or a `gh` command ended without a clear answer.** It may have worked. Look before you repeat it: `git ls-remote --tags origin` for the tag, `gh release list` for the draft, the Actions page for a run.
+
+**A run failed, and the log shows that a runner or a download host was the cause.** Run it again as a whole, once: `gh run rerun "$ATTACH" -R "$REPO"`. Do not use `--failed`: the archives of a release come from one attempt, and the collection refuses anything else. If the same step fails again, stop and find out why.
+
+**The live checks failed.** `live.json` in the evidence says `UNUSABLE` when a host did not answer anybody, or too slowly: wait and treat it like a failed download host. It says `DEFECT` when the program is at fault.
+
+**The draft holds part of the files, or something else than the bundle.** The run stops, says what the draft holds and repeats no write. Write down the names and digests. Find out who or what changed the draft. Then empty it and run step 5 again:
+
+```sh
+gh release view "$TAG" -R "$REPO" --json isDraft,assets --jq '.isDraft, (.assets[] | "\(.digest) \(.name)")'
+gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name' | while read -r name; do
+  gh release delete-asset "$TAG" "$name" -R "$REPO" --yes
+done
+```
+
+This is for a draft only. Look at the first line that it prints: it has to be `true`.
+
+**The comparison in step 6 finds a difference.** Do not publish. If another program came out, find out why; if it is to be released, the whole candidate check has to run on exactly these files, and somebody has to decide it. Another difference means that an input changed.
+
+**The workflow or its scripts have a defect.** Correct them on `main` with a reviewed pull request, and set `TOOLING` to the new commit of `main`. The tag stays: the source comes from the tag, the scripts from `main`. Then go on with step 5, with an empty draft.
+
+**The tagged commit has a defect.** A tag is not moved. Leave the draft unpublished, and release the correction under the next version.
+
+**The release is given up.** The README and [Installation](installation.md) say that releases from this version on carry archives, and the changelog has a section for it. Take that back with a commit on `main`. Delete the draft, and leave the tag where it is.
+
+**Step 8 fails after the publication.** The published files stay as they are.
+
+- If the verification itself has a defect, correct it on `main`, set `TOOLING`, and run step 8 again.
+- If an archive or a documented command does not work, say so at once in the release notes, the README and [Installation](installation.md): what does not work, on which system, and what to do instead. Correct it in the next version.
+
+## Rehearsing
+
+The whole procedure can be tried in a scratch repository. These things are different there, and nothing else:
+
+- `REPO` is the scratch repository, and `WORK` a directory of its own.
+- A direct push of the tested commit to the scratch `main` stands in for the pull request.
+- If the tested candidate was built in another repository, its `collection.json` is taken from there.
+- The commands in the README and in [Installation](installation.md) name the real repository. The verification puts the scratch repository in its place.
+- mise's age limit may be lifted for the one command without a version: add `-f waive_age=true` to step 8. The command runs as written first. The result then says `passed, not as written`, and the verdict stays `INCOMPLETE`. The workflow refuses this in the real repository.
