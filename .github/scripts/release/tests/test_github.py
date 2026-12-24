@@ -352,15 +352,18 @@ class Attach(Case):
         self.assertIn("Writes begun: %s; confirmed: %s." % ((NAMES[0],) * 2), text)
         self.assert_inventory(text, NAMES[:1])
 
-    def main(self, act):
-        """The command itself, ended by `act` between the second and the third file."""
+    def main(self, act, at=None, then=None):
+        """The command itself, ended by `act` between the second and the third file, or by `then` once `at` says so."""
         said = io.StringIO()
         for number in (signal.SIGINT, signal.SIGTERM):
             self.addCleanup(signal.signal, number, signal.getsignal(number))
         done = []
 
         def before(method, _path):
-            if len(self.posts()) == 2 and method == "GET" and len(done) < 2:
+            if at and at(method) and not done:
+                done.append(1)
+                then()
+            elif not at and len(self.posts()) == 2 and method == "GET" and len(done) < 2:
                 act(done)
         self.hub.before = before
         argv = ["github.py", "attach", "--repo", "o/r", "--tag", TAG, "--commit", COMMIT, "--id", str(self.id), "--bundle", self.bundle]
@@ -383,6 +386,18 @@ class Attach(Case):
                 self.assertIn("Writes begun: %s; confirmed: %s." % ((", ".join(NAMES[:2]),) * 2), text)
                 self.assert_inventory(text, NAMES[:2])
                 self.assertEqual(len(self.posts()), 2)
+
+    def test_a_signal_during_the_inventory_of_a_refusal_does_not_silence_it(self):
+        """The third write is refused, and the signal comes while GitHub is asked what the draft holds."""
+        for number in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(number):
+                self.setUp()
+                self.hub.fault = {("POST", "assets"): lambda h, n: n == 3 and (h.answer(502, b"bad gateway") or True)}
+                end, text = self.main(lambda _done: None, at=lambda method: len(self.posts()) == 3 and method == "GET", then=lambda: os.kill(os.getpid(), number))
+                self.assertEqual(end.code, "ended by signal %d" % number)
+                self.assertIn("was answered with 502", text)
+                self.assertIn("Writes begun: %s; confirmed: %s. Nothing was tried again" % (", ".join(NAMES[:3]), ", ".join(NAMES[:2])), text)
+                self.assertEqual(len(self.posts()), 3)
 
     def test_a_second_signal_does_not_take_back_what_was_written(self):
         """A runner that cancels sends SIGINT and then SIGTERM. The second may come while GitHub is asked."""

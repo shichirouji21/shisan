@@ -142,8 +142,8 @@ class GitHub:
     # ---- the one that writes
 
     def attach(self, tag, commit, release_id, bundle, say=print):
-        """Fills the empty draft. However this ends without success, it says which writes were made and what the draft
-        holds: a refusal, any other error, or an interruption that Python still gets to see."""
+        """Fills the empty draft. When an error or a signal that reaches this process ends it, it says which writes it
+        began, and then what the draft holds. A cancelled job may say nothing: the runner signals the step's shell."""
         sent, tried = {}, []
         try:
             # Read and compared before the first write, so that nothing here can fail on the way.
@@ -166,11 +166,12 @@ class GitHub:
         except BaseException as e:
             writes = "Writes begun: %s; confirmed: %s." % (", ".join(tried), ", ".join(sorted(sent)) or "none") if tried else "No file was sent."
             told = "%s\n%s Nothing was tried again, and nothing was removed." % (words(e), writes)
+            # A signal may come while GitHub is asked what the draft holds, so what is known here is said before that.
+            print("github: stopped: %s" % told, file=sys.stderr, flush=True)
+            held = self.holdings(release_id)
             if isinstance(e, Exception):
-                raise Refused("%s\n%s" % (told, self.holdings(release_id))) from e
-            # Whoever interrupts may do it again while GitHub is asked, so what is known here comes first.
-            print("github: interrupted: %s" % told, file=sys.stderr, flush=True)
-            print(self.holdings(release_id), file=sys.stderr, flush=True)
+                raise Refused("%s\n%s" % (told, held)) from e
+            print(held, file=sys.stderr, flush=True)
             raise
 
     def holdings(self, release_id):
@@ -210,8 +211,13 @@ def read_bytes(path):
 
 
 def ended(number, _frame):
-    """A signal that asks this program to end becomes an exception, so that `attach` can still say what is there."""
+    """A signal that asks this program to end becomes an exception, so that it can still say or write what it knows."""
     raise SystemExit("ended by signal %d" % number)
+
+
+def end_by_exception():
+    for number in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, ended)
 
 
 def files_of(bundle, tag):
@@ -251,8 +257,7 @@ def main():
         elif a.command == "draft":
             print(hub.draft(a.tag, a.given_commit))
         elif a.command == "attach":
-            for number in (signal.SIGINT, signal.SIGTERM):
-                signal.signal(number, ended)
+            end_by_exception()
             hub.attach(a.tag, a.given_commit, a.given_id, a.given_bundle)
             print("the draft of %s holds the bundle; it is not published" % a.tag)
         else:

@@ -337,7 +337,8 @@ class Install:
 
 def install(a, evidence):
     i, scratch = None, None
-    # Every route has its record before anything is tried, and the record is written however this ends.
+    # Every route has its record before anything is tried. It is written also when an error or a signal that reaches this
+    # process ends the verification. A job that is cancelled or killed may leave none, and then nothing was verified.
     routes = {name: {"state": "not run", "why": "the verification ended before this was tried"} for name in ROUTES}
     result = {"repository": a.repo, "tag": a.tag, "commit": a.commit, "manifest_sha256": a.manifest, "target": None, "mise": pins.MISE_VERSION, "settings": "none of the client's settings changed", "routes": routes, "verdict": "failed"}
 
@@ -406,6 +407,7 @@ def main():
             return
         require(a.state_of_release and a.source and a.tools and a.evidence, "install needs --state-of-release, --source, --tools and --evidence")
         os.makedirs(a.evidence, exist_ok=True)
+        github.end_by_exception()
         result = install(a, a.evidence)
         print(json.dumps(result, indent=2))
         print("VERDICT: %s" % result["verdict"].upper())

@@ -77,7 +77,7 @@ No program and no record of a build may name a place of the machine that built i
 
 Two things hold the list of roots. Every build records the places that it really used, by name, each with what it links to: its own directories, the compiler and the SDK, and the side that started it. The check ends when a kind of place is missing from that record (`RECORDED`) or when the search would miss a place, and the receipt names the places that were held against it. And the controls plant paths from a list of real places that is written down apart from the roots, `BUILT_AT` in `controls.py`.
 
-Not searched for are the directories in `EVERYWHERE`: `/bin`, `/sbin`, `/usr/sbin`, `/usr/lib`, and `/tmp`, `/private/tmp` and `/var/tmp` by themselves. Every machine of a system has them, so they say nothing about the one that built. A file below `/tmp` is found.
+Not searched for are `/bin`, `/sbin`, `/usr/sbin`, `/usr/lib`, and `/tmp`, `/private/tmp` and `/var/tmp` by themselves. Every machine of a system has them, so they say nothing about the one that built. A file below `/tmp` is found. In the record of a build only a home or a temporary directory may be such a place (`ORDINARY`). A compiler or a checkout there ends the check, because the search would miss it.
 
 The other files of an archive follow from their sources alone. Every check makes them again and compares, and the collection does so on another machine.
 
@@ -95,9 +95,9 @@ The receipt of an archive has its checksum, that of every file in it, the commit
 
 `compare.py` compares a release with the runs that were tested before, file by file. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release.
 
-After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything. The record, `public.json`, has an entry for each way of installing, also for one that failed: what mise or the guide selected, which system and CPU the installed program is for, and its checksum. A route passes only when these are those of the archive. One that could not be tried says why. No file is left out of the comparison: mise keeps its own note beside the directory of a version, not in it.
+After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything. The record, `public.json`, has an entry for each way of installing, also for one that failed: what mise or the guide selected, which system and CPU the installed program is for, and its checksum. A route passes only when these are those of the archive. One that could not be tried says why. A run that was cancelled may leave no record, and then nothing was verified. No file is left out of the comparison: mise keeps its own note beside the directory of a version, not in it.
 
-`github.py attach` writes each file once. However it ends after the first write, it says which writes it began and what the draft holds then. Only a process that is killed outright, or a runner that is lost, says nothing.
+`github.py attach` writes each file once. When an error ends it, it says which writes it began, and then what the draft holds. A signal that reaches the process does the same. A job that is cancelled, runs out of time or loses its runner may say nothing, because GitHub signals the shell of the step and not the Python program below it. Until such a job has ended, it can also go on writing. [The release procedure](../../../docs/releasing.md#when-a-step-fails) has the command that shows the draft.
 
 `selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker, mise and the program where they use them. It runs first in every run.
 

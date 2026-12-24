@@ -41,8 +41,10 @@ PATH = re.compile(rb"/(?<![\w.~%$:/-]/)[A-Za-z0-9_.+@%-]{2,}(?:/[A-Za-z0-9_.+@%-
 # places that is written down apart from this one (controls.BUILT_AT).
 ROOTS = ("/shisan-release-build", "/tmp/", "/private", "/var/folders", "/root", "/home", "/Users", "/Volumes", "/mnt", "/opt", "/nix", "/usr/local/Cellar", "/usr/local/lib", "/usr/local/bin",
          "/Applications", "/Library/Developer", "/usr/bin", "/usr/include", "/usr/lib/gcc", "/usr/libexec/gcc", "-alpine-linux-musl", "/__w", "/runner", "/workspace", "hostedtoolcache", ".ghcup", ".cabal")
-# Directories that every machine of a system has, with the same meaning. They say nothing about the one that built.
+# Directories that every machine of a system has, with the same meaning. They say nothing about the one that built, and
+# nobody searches for them. So in the record of a build only these kinds can be one of them, and no compiler or checkout.
 EVERYWHERE = ("/", "/bin", "/sbin", "/usr/sbin", "/usr/lib", "/tmp", "/private/tmp", "/var/tmp")
+ORDINARY = {side + " " + kind: places for side in ("starter", "host") for kind, places in (("home", ("/",)), ("temporary", ("/tmp", "/private/tmp", "/var/tmp")))}
 # What the record of a build has to name (Build.places in build.py, places_here in package.py).
 RECORDED = {
     "all": {"build work", "build home", "build temporary", "build settings", "build tools", "build scripts", "build downloads", "build source", "build output", "starter home", "starter temporary",
@@ -164,7 +166,10 @@ def check_places(record, target):
     whole = lambda p: isinstance(p, str) and os.path.isabs(p) and os.path.normpath(p) == p
     bad = sorted(n for n, both in record.items() if not (isinstance(both, list) and len(both) == 2 and all(map(whole, both))))
     require(not bad, "the record of the build does not say where these are and what they link to: %s" % ", ".join(bad))
-    missed = sorted({p for both in record.values() for p in both if p not in EVERYWHERE and not foreign_path((p + "/").encode())})
+    work = build.WORK[target.split("-")[0]]
+    require(record["build work"] == [work, work], "the build did not run in %s: %s" % (work, record["build work"]))
+    known = lambda name, p: p in ORDINARY.get(name, ()) if p in EVERYWHERE else foreign_path((p + "/").encode())
+    missed = sorted({p for name, both in record.items() for p in both if not known(name, p)})
     require(not missed, "the build used places that the search for places does not know: %s" % ", ".join(missed))
     return sorted(record)
 

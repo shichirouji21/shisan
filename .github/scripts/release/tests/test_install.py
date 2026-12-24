@@ -4,6 +4,8 @@ import argparse
 import json
 import os
 import shutil
+import signal
+import sys
 import tempfile
 import time
 import unittest
@@ -356,6 +358,37 @@ class Waiver(unittest.TestCase):
         self.assertIn("ended while this ran", made["routes"]["mise, fixed version"]["why"])
         made, _r, _s = self.run_with(before=self.raises(KeyboardInterrupt()))
         self.assertEqual((self.states(made), made["verdict"]), (["not run"] * 3, "failed"))
+
+    def test_a_signal_to_the_command_leaves_a_record_too(self):
+        """The command in a process of its own; the signal comes while the second way of installing runs."""
+        for number in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(number):
+                self.setUp()
+                c = self.case
+                evidence = os.path.join(c.dir, "evidence")
+                os.makedirs(evidence)
+                write_text(evidence + "/state.json", json.dumps({"tag": TAG, "commit": "a" * 40, "digests": {"SHA256SUMS": c.kept}, "published_at": c.lately()}))
+                for restored in (signal.SIGTERM, signal.SIGINT):
+                    self.addCleanup(signal.signal, restored, signal.getsignal(restored))
+
+                def by_hand(install):
+                    install.trusted = published.contents(os.path.join(c.dir, "tree"))
+                    return {"state": "passed", "installed": install.wanted()}
+
+                def pinned(_install):
+                    # Without a handler SIGTERM would end the tests themselves, so its absence is a failure here.
+                    self.assertTrue(callable(signal.getsignal(number)), "the command does not see signal %d" % number)
+                    os.kill(os.getpid(), number)
+                    time.sleep(5)
+                argv = ["published.py", "install", "--repo", REPO, "--tag", TAG, "--commit", "a" * 40, "--manifest", c.kept, "--state-of-release", evidence + "/state.json", "--source", c.dir, "--tools", c.tools, "--evidence", evidence]
+                clean = {k: "" for k in os.environ if any(w in k for w in ("TOKEN", "SECRET", "PASSWORD"))}
+                with mock.patch.multiple(published.Install, by_hand=by_hand, pinned=pinned), mock.patch.object(published, "fetch", lambda *_a: None), mock.patch.object(published.package, "check_source", lambda *_a: None), \
+                        mock.patch.object(published.runtime, "fetch_images", lambda *_a: None), mock.patch.dict(os.environ, clean), mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as e:
+                    published.main()
+                self.assertEqual(e.exception.code, "ended by signal %d" % number)
+                made = json.loads(read_text(evidence + "/public.json"))
+                self.assertEqual((self.states(made), made["verdict"]), (["passed", "failed", "not run"], "failed"))
+                self.assertIn("ended while this ran", made["routes"]["mise, fixed version"]["why"])
 
     def test_a_route_with_the_record_of_another_program_is_no_pass(self):
         other = lambda _install: {"state": "passed", "installed": {"selected": self.case.name, "for": host_target(), "program": "0" * 64}}

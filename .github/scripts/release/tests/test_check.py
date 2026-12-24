@@ -60,10 +60,10 @@ class Check(Case):
         collect.check_receipt(receipt, self.target, test_collect.EXPECTED)
 
     def test_the_places_of_the_real_build_are_held_against_the_search(self):
-        for change in ({"host build": ["/srv/agent", "/srv/agent"]}, {"build work": ["/build", "/build"]}):
+        for change, says in (({"host build": ["/srv/agent", "/srv/agent"]}, "the build used places that the search for places does not know: /srv/agent"), ({"build work": ["/build", "/build"]}, "the build did not run in ")):
             with self.subTest(change), self.assertRaises(Refused) as e:
                 self.check(dict(self.record, **change))
-            self.assertIn("the build used places that the search for places does not know", str(e.exception))
+            self.assertIn(says, str(e.exception))
         for name in ("host checkout", "build work"):
             with self.subTest(name), self.assertRaises(Refused):
                 self.check({n: p for n, p in self.record.items() if n != name})

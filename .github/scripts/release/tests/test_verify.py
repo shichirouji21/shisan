@@ -103,6 +103,33 @@ class Paths(unittest.TestCase):
             with self.subTest(bad), self.assertRaises(Refused):
                 verify.check_places(bad, "linux-x64")
 
+    def test_a_directory_of_every_machine_is_a_home_or_a_temporary_directory_and_nothing_else(self):
+        """Such a directory is not searched for, so a compiler or a checkout in it would be found by nobody."""
+        for target in TARGETS:
+            kinds = verify.RECORDED["all"] | verify.RECORDED[target.split("-")[0]] | {"runner " + n for n in build.RUNNER}
+            for name in sorted(kinds):
+                for place in ("/", "/bin", "/sbin", "/usr/sbin", "/usr/lib", "/tmp", "/private/tmp", "/var/tmp"):
+                    side, kind = name.split(" ")
+                    can_be = side in ("starter", "host") and place in {"home": ("/",), "temporary": ("/tmp", "/private/tmp", "/var/tmp")}.get(kind, ())
+                    for both in ([place, place], ["/home/x", place]):
+                        with self.subTest(target=target, name=name, both=both):
+                            record = self.record(target, **{name: both})
+                            if can_be:
+                                verify.check_places(record, target)
+                            else:
+                                self.assertRaises(Refused, verify.check_places, record, target)
+        for place in ("/", "/usr/lib", "/tmp"):
+            with self.subTest(place), self.assertRaises(Refused):
+                verify.check_places({name: [place, place] for name in self.record("linux-x64")}, "linux-x64")
+
+    def test_the_build_ran_in_its_own_directory(self):
+        for target in TARGETS:
+            own = build.WORK[target.split("-")[0]]
+            for both in (["/home/runner/other"] * 2, ["/usr/lib/x"] * 2, [build.WORK["linux" if target.startswith("macos-") else "macos"]] * 2, [own + "/x"] * 2, [own, "/home/runner/other"], ["/home/runner/link", own]):
+                with self.subTest(target=target, both=both), self.assertRaises(Refused) as e:
+                    verify.check_places(self.record(target, **{"build work": both}), target)
+                self.assertIn("the build did not run in " + build.WORK[target.split("-")[0]], str(e.exception))
+
     def test_the_record_that_the_scripts_write_is_the_one_that_is_asked_for(self):
         """Build.places with the answers of the tools, and places_here; and a link is recorded with what it leads to."""
         said = {"xcrun": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk\n", "xcode-select": "/Library/Developer/CommandLineTools\n", "/usr/bin/clang": "/Library/Developer/CommandLineTools/usr/lib/clang/21\n"}
