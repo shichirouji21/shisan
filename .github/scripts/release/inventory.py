@@ -25,7 +25,7 @@ TEXTS = os.path.join(HERE, "licences")
 Component = collections.namedtuple("Component", "name version licence origin place")
 
 # The lock whose packages were read for the works of others. Another lock has to be read again.
-REVIEWED = "9acd5daa4b164fbd08d128eb5a89ef189e97f97b4b71b03fcbd73e29b0b64806"
+REVIEWED = "8dffc39378d1a654033f9eee13def3b3b51f1a603bafec47b331d4f318d276f0"
 
 # Code or data of other projects inside what is linked: name, version, licence, where it is, its text in licences/, targets.
 WORKS = (

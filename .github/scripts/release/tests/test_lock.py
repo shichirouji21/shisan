@@ -1,8 +1,12 @@
 import copy
+import json
+import os
 import unittest
 
 import lock
-from common import Refused
+from common import Refused, read_text
+
+FLAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../flake.lock")
 
 A, B, C, D = ("%064x" % n for n in (10, 11, 12, 13))
 LOCK = "# comment\nalpha\t1.0\t%s\t0\t%s\tprogram\nbeta-two\t2.1.3\t%s\t4\t%s\tbuild\n" % (A, B, C, D)
@@ -39,6 +43,35 @@ class Lock(unittest.TestCase):
         self.assertIn("  any.alpha ==1.0,\n  any.beta-two ==2.1.3\n", text)
         self.assertIn("active-repositories: locked\n", text)
         self.assertIn("jobs: 3\n", text)
+
+
+class Nixpkgs(unittest.TestCase):
+    """The lock against the tracked record of what the pinned nixpkgs has."""
+
+    def setUp(self):
+        self.there = json.loads(read_text(lock.NIXPKGS))
+
+    def test_every_difference_has_a_reason_and_every_reason_a_difference(self):
+        lock.check_differences(lock.differences(lock.read_lock(), self.there), lock.DIFFERENCES)
+
+    @unittest.skipUnless(os.path.exists(FLAKE), "the scripts are here without the flake")
+    def test_the_record_is_of_the_nixpkgs_that_the_flake_pins(self):
+        self.assertEqual(self.there["rev"], json.loads(read_text(FLAKE))["nodes"]["nixpkgs"]["locked"]["rev"], "write nixpkgs.json again, see README.md")
+
+    def test_a_drift_is_seen_in_every_part(self):
+        self.assertIn("happy", self.there["packages"])
+        def change(name, **more): self.there["packages"][name].update(more)
+        for name, act in {"a library": lambda: change("tls", version="2.1.9"), "a generator": lambda: change("happy", version="2.2"), "a source": lambda: change("aeson", source="0" * 64), "a revision": lambda: change("tls", revision=9),
+                          "the C sources of zlib": lambda: self.there.update(zlib="1.4"), "GMP": lambda: self.there.update(gmp="6.4.0"), "GHC": lambda: self.there.update(ghc="9.10.4"), "a package that is gone": lambda: self.there["packages"].pop("tls")}.items():
+            with self.subTest(name):
+                self.setUp()
+                act()
+                with self.assertRaises(Refused):
+                    lock.check_differences(lock.differences(lock.read_lock(), self.there), lock.DIFFERENCES)
+
+    def test_a_reason_without_a_difference_is_refused(self):
+        with self.assertRaises(Refused):
+            lock.check_differences({}, {"tls": "x"})
 
 
 class Plan(unittest.TestCase):

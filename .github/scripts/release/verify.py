@@ -21,7 +21,20 @@ PROGRAM = "bin/shisan"
 # What macOS brings and the program loads. The documentation names them as parts of the system.
 SYSTEM = {"/usr/lib/libSystem.B.dylib", "/usr/lib/libiconv.2.dylib", "/usr/lib/libcharset.1.dylib", "/usr/lib/libffi.dylib",
           "/System/Library/Frameworks/Security.framework/Versions/A/Security"}
-# Places of a build machine or a package manager that no shipped file may name. The files below licenses/sources/ are
+# The absolute paths that the program may hold: those of the system that it or its libraries use, its configuration, and
+# the installation directories that Cabal invents (README.md, "How they are built"). Any other one ends the check, so a
+# place of a build machine need not be known to be found. Read in December 2026 in the programs of all three targets.
+KNOWN = {
+    "all": r"/dev/(null|u?random)|/etc/ssl/cert\.pem|/etc/ssl/certs/ca-certificates\.crt|/etc/pki/tls/certs/ca-bundle\.crt|/etc/xdg|/usr/(local/)?share/|(/\.config)?/shisan/config\.toml"
+           r"|/shisan/(bin|etc|(lib|libexec|share)/[a-z0-9_]+-(osx|linux)-ghc-[0-9.]+-[0-9a-f]{4}(/shisan-[0-9.]+(-inplace)?)?)",
+    "macos": r"/bin/sh|/usr/lib/(dyld|lib(System\.B|charset\.1|ffi|iconv\.2)\.dylib)|/System/Library/Frameworks/Security\.framework/Versions/A/Security"
+             r"|/Library/Keychains/System\.keychain|/System/Library/Keychains/SystemRootCertificates\.keychain",
+    "linux": r"/dev/shm|/etc/(group|hosts|localtime|mtab|passwd|resolv\.conf|services|zoneinfo/|ssl/certs/|pki/ca-trust/extracted/pem/tls-ca-bundle\.pem)|/proc/(%d/maps|mounts|se|self/(exe|maps|status|task/%d/comm))"
+             r"|(/usr)?/share/zoneinfo/|/usr/local/share/certs/|/system/etc/security/cacerts/|/var/(run/nscd/socket|tmp)",
+}
+# A path of two parts or more that does not go on from something before it, such as an address or dist/build/.
+PATH = re.compile(rb"/(?<![\w.~%$:/-]/)[A-Za-z0-9_.+@%-]{2,}(?:/[A-Za-z0-9_.+@%-]*)+")
+# Places of a build machine or a package manager that no shipped file may name, wherever in a line they stand. The files below licenses/sources/ are
 # exempt: they are other projects' files and this project's own source, byte for byte.
 FOREIGN = (b"/nix/store/", b"/opt/homebrew", b"/usr/local/Cellar/", b"/usr/local/opt/", b"/usr/local/lib/", b"/Users/", b"/home/", b"/opt/hostedtoolcache", b"/runner/", b"/private/tmp/", b"/private/var/")
 # The build's own directory on Linux, where it is not the end of a longer name such as dist/build/.
@@ -87,8 +100,20 @@ def foreign_path(data):
     return None
 
 
-def check_paths(tree):
-    """No file names a place of the machine that built it."""
+def unknown_paths(data, system):
+    """The absolute paths in some bytes that are not among the known ones."""
+    known = re.compile(KNOWN["all"] + "|" + KNOWN[system])
+    return sorted({p for p in (m.group(0).decode() for m in PATH.finditer(data)) if not known.fullmatch(p)})
+
+
+def check_paths(tree, target):
+    """No file names a place of the machine that built it. The notices are also made again from their sources, on another
+    machine when the archives are collected; the program and the record of the build are not, so in these two every path
+    has to be a known one."""
+    for file in (PROGRAM, package.RECORD):
+        with open(os.path.join(tree, file), "rb") as f:
+            unknown = unknown_paths(f.read(), target.split("-")[0])
+        require(not unknown, "%s has a path that nobody has read: %s" % (file, ", ".join(unknown[:5])))
     for file in sorted(entries(tree)):
         if not file.startswith("licenses/sources/"):
             with open(os.path.join(tree, file), "rb") as f:
@@ -202,7 +227,7 @@ def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout):
     """Every check of the files, in an order in which each fault shows as itself. Returns BUILD-INFO.json."""
     check_layout(tree)
     check_program(tree, target)
-    check_paths(tree)
+    check_paths(tree, target)
     check_sources(tree, checkout, source_sha, tooling_sha, version)
     check_licences(tree, target, version, checkout)
     check_required(tree, target)

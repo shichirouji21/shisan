@@ -16,6 +16,17 @@ class Paths(unittest.TestCase):
                 self.assertTrue(verify.foreign_path(b"\0" * 5 + text.encode() + b"\0"))
         self.assertEqual(verify.foreign_path(b"/build/x"), "/build/")
 
+    def test_a_path_that_nobody_has_read_is_found_without_being_on_a_list(self):
+        for path in ("/var/folders/ab/c0d/T/ghc1_0/ghc_1.o", "/tmp/cc12ab.o", "/tmp/ghc1_0/ghc_2.s", "/mnt/ci/x", "/root/.cabal/x", "/a1/b", "/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/crtend.o", "/shisan/other", "/etc/ssl/private/x"):
+            for around in (b"\0%s\0", b"x = %s ", b'"%s"', b"file=%s:12"):
+                with self.subTest(path=path, around=around):
+                    self.assertEqual([p[:len(path)] for p in verify.unknown_paths(around % path.encode(), "linux")], [path])
+
+    def test_the_known_paths_belong_to_their_system(self):
+        self.assertEqual(verify.unknown_paths(b"\0/usr/lib/libffi.dylib\0/bin/sh\0/etc/ssl/cert.pem\0", "macos"), [])
+        self.assertEqual(verify.unknown_paths(b"\0/usr/lib/libffi.dylib\0/etc/hosts\0", "linux"), ["/usr/lib/libffi.dylib"])
+        self.assertEqual(verify.unknown_paths(b"https://api.x.dev/v1/a dist/build/Toml/X.hs ~/.config/shisan/x $HOME/a/b //a/b", "linux"), [])
+
     def test_the_texts_that_are_written_here_name_none(self):
         for target in TARGETS:
             self.assertIsNone(verify.foreign_path((package.notice("1.0.0", target) + package.relinking()).encode()))

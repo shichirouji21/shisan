@@ -3,7 +3,12 @@ that what cabal planned is the lock.
 
   python3 lock.py update PLAN_JSON HACKAGE_INDEX_TAR SOURCES_DIR > packages.lock.tsv
 
-writes a new lock from a plan that cabal resolved against Hackage (see README.md, "Changing an input")."""
+writes a new lock from a plan that cabal resolved against Hackage (see README.md, "Changing an input").
+
+  python3 lock.py compare
+
+lists every difference between the lock and nixpkgs.json, which nixpkgs.nix writes from the nixpkgs of flake.lock, and
+fails when one is not in DIFFERENCES."""
 
 import collections
 import hashlib
@@ -13,9 +18,15 @@ import re
 import sys
 import tarfile
 
+import pins
 from common import PRODUCT, Refused, read_text, require, sha256_file
 
-LOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packages.lock.tsv")
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOCK, NIXPKGS = os.path.join(HERE, "packages.lock.tsv"), os.path.join(HERE, "nixpkgs.json")
+
+# Where the release build knowingly differs from the Nix package, and why. An entry without a difference is refused too.
+BOUNDS = "a newer revision of the metadata at Hackage; it changes version bounds and no code"
+DIFFERENCES = {"half": BOUNDS, "http-types": BOUNDS + ", and the name of a git tag", "tasty": BOUNDS, "tasty-quickcheck": BOUNDS, "toml-parser": BOUNDS, "vector": BOUNDS, "zlib": BOUNDS}
 
 Package = collections.namedtuple("Package", "name version source revision metadata use")
 
@@ -104,6 +115,32 @@ def program_packages(plan):
     return names(False), names(True)
 
 
+def differences(packages, there):
+    """{name: what is different} between the lock, with GHC and GMP, and what nixpkgs has."""
+    found = {}
+    for p in packages:
+        if p.name == "zlib-clib":
+            # It holds the C sources of zlib. The Nix package loads the library of nixpkgs in their place.
+            if p.version != there["zlib"]:
+                found[p.name] = "zlib %s, nixpkgs %s" % (p.version, there["zlib"])
+            continue
+        other = there["packages"].get(p.name)
+        ours = {"version": p.version, "source": p.source, "revision": p.revision}
+        wrong = ["not in nixpkgs"] if other is None else ["%s %s, nixpkgs %s" % (k, v, other[k]) for k, v in ours.items() if other[k] != v]
+        if wrong:
+            found[p.name] = "; ".join(wrong)
+    for name, ours in (("ghc", pins.GHC_VERSION), ("gmp", pins.GMP_VERSION)):
+        if there[name] != ours:
+            found[name] = "version %s, nixpkgs %s" % (ours, there[name])
+    return found
+
+
+def check_differences(found, accepted):
+    unknown, stale = sorted(set(found) - set(accepted)), sorted(set(accepted) - set(found))
+    require(not unknown, "the lock differs from nixpkgs without a reason: %s" % "; ".join("%s: %s" % (n, found[n]) for n in unknown))
+    require(not stale, "DIFFERENCES has an entry where nothing differs: %s" % ", ".join(stale))
+
+
 def update(plan, index_path, sources):
     wanted = {(u["pkg-name"], u["pkg-version"]): (u["pkg-src-sha256"], u["pkg-cabal-sha256"])
               for u in plan["install-plan"] if u["type"] != "pre-existing" and u["pkg-name"] != PRODUCT}
@@ -125,10 +162,15 @@ def update(plan, index_path, sources):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5 or sys.argv[1] != "update":
-        sys.exit(__doc__)
     try:
-        with open(sys.argv[2], encoding="utf-8") as f:
-            sys.stdout.write(update(json.load(f), sys.argv[3], sys.argv[4]))
+        if sys.argv[1:] == ["compare"]:
+            held = differences(read_lock(), json.loads(read_text(NIXPKGS)))
+            print("".join("%s: %s (%s)\n" % (n, d, DIFFERENCES.get(n, "NO REASON GIVEN")) for n, d in sorted(held.items())), end="")
+            check_differences(held, DIFFERENCES)
+        elif len(sys.argv) == 5 and sys.argv[1] == "update":
+            with open(sys.argv[2], encoding="utf-8") as f:
+                sys.stdout.write(update(json.load(f), sys.argv[3], sys.argv[4]))
+        else:
+            sys.exit(__doc__)
     except Refused as e:
         sys.exit("lock: %s" % e)

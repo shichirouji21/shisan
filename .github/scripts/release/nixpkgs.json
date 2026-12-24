@@ -1,0 +1,488 @@
+{
+    "ghc": "9.10.3",
+    "gmp": "6.3.0",
+    "packages": {
+        "OneTuple": {
+            "revision": 0,
+            "source": "c504132551e9c8f5afe6c8c8d5bf1ed208f4da98b0cb4af59400bd9bd836e03e",
+            "version": "0.4.2.1"
+        },
+        "QuickCheck": {
+            "revision": 1,
+            "source": "a3b2216ddbaf481dbc82414b6120f8b726d969db3f0b51f20a7a45425ef36e7f",
+            "version": "2.15.0.1"
+        },
+        "StateVar": {
+            "revision": 0,
+            "source": "5e4b39da395656a59827b0280508aafdc70335798b50e5d6fd52596026251825",
+            "version": "1.2.2"
+        },
+        "aeson": {
+            "revision": 0,
+            "source": "4071f1aa7cf4fbe6c8887d24ed2fbd57b2744114994b035616ce620b7c02fa60",
+            "version": "2.2.4.1"
+        },
+        "alex": {
+            "revision": 0,
+            "source": "df481dc960e2c59a30395f7335031fd4ef8773b8a42894a4f2320e00ff474418",
+            "version": "3.5.4.2"
+        },
+        "ansi-terminal": {
+            "revision": 0,
+            "source": "9cf083cef2e2ba88a425f132c8a82bfa931eb4b0c38232b2017f8fcea2e23073",
+            "version": "1.1.5"
+        },
+        "ansi-terminal-types": {
+            "revision": 0,
+            "source": "9fc9ce2157f1889bd99a4d22c9f1c64589590be0f797c3efe71c8fa17a11a689",
+            "version": "1.1.3"
+        },
+        "appar": {
+            "revision": 0,
+            "source": "c4ceeddc26525b58d82c41b6d3e32141371a200a6794aae185b6266ccc81631f",
+            "version": "0.1.8"
+        },
+        "asn1-encoding": {
+            "revision": 2,
+            "source": "d9f8deabd3b908e5cf83c0d813c08dc0143b3ec1c0d97f660d2cfa02c1c8da0a",
+            "version": "0.9.6"
+        },
+        "asn1-parse": {
+            "revision": 0,
+            "source": "8f1fe1344d30b39dc594d74df2c55209577722af1497204b4c2b6d6e8747f39e",
+            "version": "0.9.5"
+        },
+        "asn1-types": {
+            "revision": 0,
+            "source": "78ee92a251379298ca820fa53edbf4b33c539b9fcd887c86f520c30e3b4e21a8",
+            "version": "0.3.4"
+        },
+        "assoc": {
+            "revision": 2,
+            "source": "231149b7fef09f5dd95af51228615e3b296dbd0faadeca053e0644a4b13b0ff6",
+            "version": "1.1.1"
+        },
+        "async": {
+            "revision": 0,
+            "source": "148571bc188003101241da6c49131d07324e63a88ed283a84def2e9694599619",
+            "version": "2.2.6"
+        },
+        "base-orphans": {
+            "revision": 0,
+            "source": "08cc283a31350f7bd28b2a5d31af693ee337f2593d3e7222999b72dd4954c72b",
+            "version": "0.9.4"
+        },
+        "base16-bytestring": {
+            "revision": 1,
+            "source": "1d5a91143ef0e22157536093ec8e59d226a68220ec89378d5dcaeea86472c784",
+            "version": "1.0.2.0"
+        },
+        "base64-bytestring": {
+            "revision": 1,
+            "source": "fbf8ed30edde271eb605352021431d8f1b055f95a56af31fe2eacf6bdfdc49c9",
+            "version": "1.2.1.0"
+        },
+        "basement": {
+            "revision": 0,
+            "source": "7fb77e249aef76ba5aed3059d556800ce02b614597c488ba01f0a16449146300",
+            "version": "0.0.16"
+        },
+        "bifunctors": {
+            "revision": 1,
+            "source": "ad7a357f022f4c780c505040d73f1c06a4fd697b4a0bab6123bbd73b55d8115c",
+            "version": "5.6.3"
+        },
+        "blaze-builder": {
+            "revision": 0,
+            "source": "971d360428ac97af9a4e55e4f2c23649f6cedc0ce5d6e94d520e663f33ea5113",
+            "version": "0.4.4.1"
+        },
+        "byteorder": {
+            "revision": 0,
+            "source": "bd20bbb586947f99c38a4c93d9d0266f49f6fc581767b51ba568f6d5d52d2919",
+            "version": "1.0.4"
+        },
+        "call-stack": {
+            "revision": 0,
+            "source": "430bcf8a3404f7e55319573c0b807b1356946f0c8f289bb3d9afb279c636b87b",
+            "version": "0.4.0"
+        },
+        "case-insensitive": {
+            "revision": 0,
+            "source": "296dc17e0c5f3dfb3d82ced83e4c9c44c338ecde749b278b6eae512f1d04e406",
+            "version": "1.2.1.0"
+        },
+        "cborg": {
+            "revision": 3,
+            "source": "17fe070c38fc498cab49bcb9d6215b7747d53bedf96502e9bcce9cad73b9c797",
+            "version": "0.2.10.0"
+        },
+        "cereal": {
+            "revision": 0,
+            "source": "99905220661b26e5bd91130bd9772554938608a5b1d717240a6eb331121e0f6a",
+            "version": "0.5.8.3"
+        },
+        "character-ps": {
+            "revision": 0,
+            "source": "22de71fde38b236d3e9168a832b5e1e75d1fb4f4028667bdf747b3b4c8c1529c",
+            "version": "0.1"
+        },
+        "colour": {
+            "revision": 0,
+            "source": "1f3b1055675abe4e3362800cc9bf7ab9b92dfdf21a1f6c82b252611270be9680",
+            "version": "2.3.7"
+        },
+        "comonad": {
+            "revision": 0,
+            "source": "e9739df2bf5944958062a4ea73bde3bf35c0879cee0944edf7f05bebf993f9c1",
+            "version": "5.0.10"
+        },
+        "contravariant": {
+            "revision": 0,
+            "source": "65f3260354ee5fd1f2c7ffc54cff99d22b794c254f053734979ad37820e6efe3",
+            "version": "1.5.6"
+        },
+        "cookie": {
+            "revision": 0,
+            "source": "1adde62726e3a3bbe147c02514fe0c4f5f2c5a2ff63842deac10c451a2a6f7a0",
+            "version": "0.5.1"
+        },
+        "crypton": {
+            "revision": 0,
+            "source": "9c6523e7f46df0bda731e5007a1f6b43b1ee1f0dcd159bed870abbff752b82e6",
+            "version": "1.0.6"
+        },
+        "crypton-connection": {
+            "revision": 1,
+            "source": "bcddb9f095eb7f13526bcbd4c20001b4bec737c1e6b2dcb6939f643fb83225de",
+            "version": "0.4.5"
+        },
+        "crypton-socks": {
+            "revision": 0,
+            "source": "a836087e5c277413c79e6d94a7bf346bfb61eaffb2f55555875c76dfeca69f3b",
+            "version": "0.6.2"
+        },
+        "crypton-x509": {
+            "revision": 1,
+            "source": "efece48c8c4adfee209979c2967037d90e6ba1b7b4e7bb1081d1d4cd93daf382",
+            "version": "1.7.7"
+        },
+        "crypton-x509-store": {
+            "revision": 1,
+            "source": "68deba7d647a376b1c68086b37edefe4df19b90ee3293542921ff975d48d8db4",
+            "version": "1.6.14"
+        },
+        "crypton-x509-system": {
+            "revision": 0,
+            "source": "e80b133d708ffee6db6fd21b13a430e6b27a8ae2c47a848d0cdd5bd006a01b8e",
+            "version": "1.6.8"
+        },
+        "crypton-x509-validation": {
+            "revision": 1,
+            "source": "ed0e394127db59d66a0a8e4bde28fa0b8cc67cc9a810793b54a58e96df4c601d",
+            "version": "1.6.14"
+        },
+        "data-default": {
+            "revision": 0,
+            "source": "fa7d5de70ccef7381a7f17cd64948de1c24b620de13e1cd55c36c26949870799",
+            "version": "0.8.0.2"
+        },
+        "data-default-class": {
+            "revision": 0,
+            "source": "0ae530c4fb0bd6c8a8ba399429ccd9c75f9c7696049117178f4ceeb2bd08d5b4",
+            "version": "0.2.0.0"
+        },
+        "data-fix": {
+            "revision": 2,
+            "source": "8df052d18c047ab9e9200536a8799b5af3997ebecbbb091a7384b6be8416ab37",
+            "version": "0.3.4"
+        },
+        "distributive": {
+            "revision": 0,
+            "source": "aeeb028a23db9f9b073e24a6bd766b79b9d58c2b407b06bf33296c27e9264baa",
+            "version": "0.6.3"
+        },
+        "dlist": {
+            "revision": 2,
+            "source": "173d637328bb173fcc365f30d29ff4a94292a1e0e5558aeb3dfc11de81510115",
+            "version": "1.0"
+        },
+        "half": {
+            "revision": 2,
+            "source": "f476049628d6ff79722fb073c01e85f2a11b2ef3835fdc3fc21a61f05d17ab02",
+            "version": "0.3.3"
+        },
+        "happy": {
+            "revision": 0,
+            "source": "9e390f0ab082d11d46598f6215b2f6e8253059721860f81082409091532d7e2a",
+            "version": "2.1.7"
+        },
+        "happy-lib": {
+            "revision": 0,
+            "source": "f625b2c4a3f2b5fafa3c560fa8757502cc8de83d9a84c2692fc943380900f269",
+            "version": "2.1.7"
+        },
+        "hashable": {
+            "revision": 0,
+            "source": "ed0b7c10ce92c9ffe45420dadc38c6d39db486ff3633ff13567cc9f75f79b112",
+            "version": "1.5.1.0"
+        },
+        "hourglass": {
+            "revision": 1,
+            "source": "44335b5c402e80c60f1db6a74462be4ea29d1a9043aa994334ffee1164f1ca4a",
+            "version": "0.2.12"
+        },
+        "hsc2hs": {
+            "revision": 5,
+            "source": "6f4e34d788fe2ca7091ee0a10307ee8a7c060a1ba890f2bffad16a7d4d5cef76",
+            "version": "0.68.10"
+        },
+        "http-client": {
+            "revision": 0,
+            "source": "a02c1be082e8f48c959ac7150a48a405f8d4383e0942639481e84b220f29ad61",
+            "version": "0.7.19"
+        },
+        "http-client-tls": {
+            "revision": 3,
+            "source": "7756006fee8ab924c521372e0f9d6705579016b9fab0b0312d1b9a335cfc18a3",
+            "version": "0.3.6.4"
+        },
+        "http-types": {
+            "revision": 0,
+            "source": "4d4b1bb0cc817e5fef0c9c76c9647f69f4d300c45a105043493eff86381be549",
+            "version": "0.12.4"
+        },
+        "indexed-traversable": {
+            "revision": 2,
+            "source": "58be09afdf3ad5a25c2aa0d2a7df80d602df09f4e76d3abf2b7cdb0e75d03b22",
+            "version": "0.1.4"
+        },
+        "indexed-traversable-instances": {
+            "revision": 0,
+            "source": "e69d41f23a95463c2e03aee03374a4f489c72f7bf235be251499c4cca9411fec",
+            "version": "0.1.2.1"
+        },
+        "integer-conversion": {
+            "revision": 2,
+            "source": "c18164a048073310f6353ebc64c9037b52a4b8299963ce05e027bcf60e22155a",
+            "version": "0.1.1"
+        },
+        "integer-logarithms": {
+            "revision": 0,
+            "source": "66dff6f1f778fe1ec689139fe125cd4e6a95643734c651c891eafa2c50669459",
+            "version": "1.0.5"
+        },
+        "iproute": {
+            "revision": 0,
+            "source": "18a331a7e0e6f9dc89a2da95577b0d76bd2690b8f832b72b46d6cc9b667b4ba5",
+            "version": "1.7.15"
+        },
+        "memory": {
+            "revision": 1,
+            "source": "fd4eb6f638e24b81b4e6cdd68772a531726f2f67686c8969d3407d82f7862e3e",
+            "version": "0.18.0"
+        },
+        "mime-types": {
+            "revision": 0,
+            "source": "e56e474778d72c387039d3514b52a9af3485f4abe31e62096f381485af494940",
+            "version": "0.1.2.2"
+        },
+        "network": {
+            "revision": 0,
+            "source": "51788e5eeb7d77264f260acd48df8055a4dbc2477e8d634a8493677bb15c5fc8",
+            "version": "3.2.8.0"
+        },
+        "network-uri": {
+            "revision": 1,
+            "source": "9c188973126e893250b881f20e8811dca06c223c23402b06f7a1f2e995797228",
+            "version": "2.6.4.2"
+        },
+        "old-locale": {
+            "revision": 2,
+            "source": "dbaf8bf6b888fb98845705079296a23c3f40ee2f449df7312f7f7f1de18d7b50",
+            "version": "1.0.0.7"
+        },
+        "old-time": {
+            "revision": 0,
+            "source": "2c440d3bc2680defcb379a4b5e6469c5dff1d3400374aac60523cef78c3d96ab",
+            "version": "1.1.1.0"
+        },
+        "optparse-applicative": {
+            "revision": 1,
+            "source": "63811ab4fd26e829b8868364325a88be3acc79819f5bb5005b2dd3b961ecc491",
+            "version": "0.18.1.0"
+        },
+        "pem": {
+            "revision": 0,
+            "source": "770c4c1b9cd24b3db7f511f8a48404a0d098999e28573c3743a8a296bb96f8d4",
+            "version": "0.2.4"
+        },
+        "prettyprinter": {
+            "revision": 0,
+            "source": "5e6ea6903114fa118fcc359633dfb7ecddecb92c06c853d02a77b72b251f0b45",
+            "version": "1.7.1"
+        },
+        "prettyprinter-ansi-terminal": {
+            "revision": 0,
+            "source": "813739308ad6050620578994effe21058a170a341716acf52573fae42b5b1db3",
+            "version": "1.1.3"
+        },
+        "primitive": {
+            "revision": 1,
+            "source": "44b4de41813c7bc5db8a57f87c3612a069b65086946268ba165097252ebd3d76",
+            "version": "0.9.1.0"
+        },
+        "random": {
+            "revision": 0,
+            "source": "e9c81926a7d1e40328f645f73592b31efc9c631589669a7f130687b9cc3051dc",
+            "version": "1.2.1.3"
+        },
+        "scientific": {
+            "revision": 0,
+            "source": "ad3781be149dfc7936e62eb9c3ad78ded0e9985b4dae16d2f62d9ba957ccdcfe",
+            "version": "0.3.8.1"
+        },
+        "semialign": {
+            "revision": 0,
+            "source": "8ce1f72e7f259422c3af72996e2656ca4a5d69828cad9005ba571b9447607a08",
+            "version": "1.3.1.1"
+        },
+        "semigroupoids": {
+            "revision": 1,
+            "source": "e48258e49542245ef6c58d7f419a83d1d1ab91b013d92c3b5c8c7c048daaa12e",
+            "version": "6.0.2"
+        },
+        "serialise": {
+            "revision": 5,
+            "source": "63949799ffd10675ef70ea701c1eb63e618629b3b2f7b25f07c5a966e24e77f4",
+            "version": "0.2.6.1"
+        },
+        "splitmix": {
+            "revision": 0,
+            "source": "a61d4e8b30f5a16526d7d31171b674ae7924d2207f378060d13363bd8794de8c",
+            "version": "0.1.3.2"
+        },
+        "streaming-commons": {
+            "revision": 0,
+            "source": "33d16c0c6080795800d9f0e490203ea3e50bd5034e5d077a0ddc04d33ea4dc6e",
+            "version": "0.2.3.1"
+        },
+        "strict": {
+            "revision": 1,
+            "source": "77719280c2a86312e748227bfa732eeaae0e7df48d57acc3c2e5b7b07afe2f8b",
+            "version": "0.5.1"
+        },
+        "tagged": {
+            "revision": 0,
+            "source": "6daad88ebb414ba6a556d2898d2cbe7650e4276010e3a6eed939daf54b956784",
+            "version": "0.8.9"
+        },
+        "tasty": {
+            "revision": 0,
+            "source": "c76120141bd61c4418b3ed5efc5fe3094186d47cfe12d7be552320139f52c6c7",
+            "version": "1.5.4"
+        },
+        "tasty-hunit": {
+            "revision": 0,
+            "source": "5af01fa7c1ef98b324da062e36f79986a8b1b83ff0cf6fd53f95d976b41e03f6",
+            "version": "0.10.2"
+        },
+        "tasty-quickcheck": {
+            "revision": 5,
+            "source": "e3d4de7455ed342f8874d84686def897b8a316ce198461da18106d8a1f63246a",
+            "version": "0.11.1"
+        },
+        "temporary": {
+            "revision": 0,
+            "source": "8c442993694b5ffca823ce864af95bd2841fb5264ee511c61cf48cc71d879890",
+            "version": "1.3"
+        },
+        "text-iso8601": {
+            "revision": 0,
+            "source": "603b68d1135e9373edf2c20a993ea226b9f1fec11189c1b2b8a647262ceb8b3e",
+            "version": "0.1.1.1"
+        },
+        "text-short": {
+            "revision": 0,
+            "source": "83669f402354274fbcdc75126443af733267b955e451f72c0c6d86ae8da87416",
+            "version": "0.1.6.1"
+        },
+        "th-abstraction": {
+            "revision": 0,
+            "source": "946654bcd8ea2dff7d0058061861a8c898be9addf20c92d3cfa53b679e737622",
+            "version": "0.7.2.0"
+        },
+        "th-compat": {
+            "revision": 0,
+            "source": "9e26f12230d38ae56dcf94f8c139799dc3b7376f3434d35ce74847a0a24fd5ff",
+            "version": "0.1.7"
+        },
+        "these": {
+            "revision": 3,
+            "source": "17d6d933365edabf801a16842c1403bdd37cc5300faa2fcca980decdab22e4de",
+            "version": "1.2.1"
+        },
+        "time-compat": {
+            "revision": 1,
+            "source": "90fadded53cf9c15855eebf809e9536af8f85d00e32b82f7c8b506d2fadf7c25",
+            "version": "1.9.9"
+        },
+        "tls": {
+            "revision": 0,
+            "source": "5843f79b96c12d9e4ea57dc9902456d9fd6d52c509bee38a0a6a5323c8f04db3",
+            "version": "2.1.8"
+        },
+        "toml-parser": {
+            "revision": 2,
+            "source": "9e8b5ee5eea9bea2441732347839a8e32e98789055a621f55a72c2df7a8de1a8",
+            "version": "2.0.2.0"
+        },
+        "transformers-compat": {
+            "revision": 0,
+            "source": "b62c7304c9f3cbc9463d0739aa85cb9489f217ea092b9d625d417514fbcc9d6a",
+            "version": "0.7.2"
+        },
+        "unix-time": {
+            "revision": 0,
+            "source": "f63a05be5dcc5ac8f72c26c9fef8dcc993638ca9b545b9bd69b8a3924c201f8c",
+            "version": "0.4.17"
+        },
+        "unordered-containers": {
+            "revision": 0,
+            "source": "708a60513d6da61e09b60b9a486106af703a889b5b43472a27c3b60bf35246ab",
+            "version": "0.2.20.1"
+        },
+        "uuid-types": {
+            "revision": 0,
+            "source": "9f00f278b9711104b6acc1404d9f0d45c1183b4987cf9c07403bebc05c0c3024",
+            "version": "1.0.6.1"
+        },
+        "vector": {
+            "revision": 2,
+            "source": "28f203c786cbf8ac6dc3fea3378ec36f34173d505fb4a1dd60fc8418ad91c423",
+            "version": "0.13.2.0"
+        },
+        "vector-stream": {
+            "revision": 4,
+            "source": "d0f507334bdea5431a2f07f525a97f29e76522c32210f5de6d5a2b4f1d42bf7c",
+            "version": "0.1.0.1"
+        },
+        "witherable": {
+            "revision": 2,
+            "source": "48434cc1e465b13cbc0133a90c3ec0d827c93b77ce95807fe0a38b65f4918cd1",
+            "version": "0.5"
+        },
+        "zlib": {
+            "revision": 0,
+            "source": "bf95ab01ed924be800addea195fba5ca97ec69f378368f6ff466bdc29666c1c1",
+            "version": "0.7.1.1"
+        },
+        "zlib-clib": {
+            "revision": 0,
+            "source": "76ba8fa213dd451134419e3809cbd66f64dda7f37fd979fee7c6e38d78a36a94",
+            "version": "1.3.1"
+        }
+    },
+    "rev": "34ab99075ac4f7e40cf037eef32cb1c360bb85e9",
+    "zlib": "1.3.2"
+}

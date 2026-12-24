@@ -13,10 +13,24 @@ How the archives of a release are made, what the checks show, and how to change 
 ## How they are built, and why this way
 
 - **One route for all targets.** GHC and cabal-install are the official binary distributions, by checksum. A program built by Nix does not run without its store.
-- **The Haskell packages are a locked set of sources** (`packages.lock.tsv`), at the versions and with the source checksums of the pinned nixpkgs. The lock adds what nixpkgs does not count as packages of the program: the build tools `alex`, `happy` and `hsc2hs`, and the C sources of zlib. Everything is fetched first, each file at most three times from an address. The build then runs without a network, and cabal's plan must be exactly the lock. Hackage's index is not used. `cabal.project` is for development and not read.
+- **The Haskell packages are a locked set of sources** (`packages.lock.tsv`): the packages of the program and its tests, the generators `alex`, `happy` and `hsc2hs`, whose output is compiled in, and the C sources of zlib. They are [those of the pinned nixpkgs](#the-lock-and-nixpkgs). Everything is fetched first, each file at most three times from an address. The build then runs without a network, and cabal's plan must be exactly the lock. Hackage's index is not used. `cabal.project` is for development and not read.
 - **GMP is built from its source and linked statically**, for any CPU of the architecture. GHC's distribution for macOS has a GMP of its own inside `ghc-bignum`, and the linker takes that one whatever else it is given, so `build.py` removes it from its private copy of GHC. Upstream has a GHC without GMP for one of the three targets only. The source comes from the first of four addresses that has the pinned bytes; the two mirrors are asked before the origins, which some hosted runners cannot reach.
 - **No certificates.** The program reads the system's, as `certificateFiles` in `src/Shisan/Http.hs` says.
-- **No path of the build is in the program.** Cabal writes installation directories into the module `Paths_shisan`, below the value of `CABAL_DIR`. The build gives it a name that exists nowhere, `/shisan`, and configures cabal's real directories one by one. The program takes only its version from that module and opens none of these paths.
+- **No path of the build is in the program.** Cabal writes six installation directories into the module `Paths_shisan`, below the value of `CABAL_DIR`. The build gives it a name that exists nowhere, `/shisan`, and configures cabal's real directories one by one. So the program holds `/shisan/bin`, `/shisan/etc` and four like them, and never opens one: `src/Shisan/Version.hs` is the only module that imports `Paths_shisan`, and it imports `version` alone. The functions that return the directories are linked with it and called by nobody.
+
+### The lock and nixpkgs
+
+The release and the Nix package are to be the same program from the same sources. `nixpkgs.json` records what the pinned nixpkgs has: version, source checksum and metadata revision of every package in the lock, generators included, and the versions of GHC, GMP and zlib. This lists every difference, and fails when one has no reason in `lock.py`:
+
+```sh
+python3 .github/scripts/release/lock.py compare
+```
+
+There are seven, all in the metadata: the lock takes a newer revision of the package description from Hackage. Such a revision changes version bounds and no code.
+
+One thing differs in kind. The Nix package loads zlib from nixpkgs, which an archive cannot. The release compiles the C sources in the package `zlib-clib`, whose version is that of the zlib inside: 1.3.2 in both, with the same C files as zlib's own release. GMP is 6.3.0 in both.
+
+The self-tests run the same comparison, and refuse a `flake.lock` that pins another nixpkgs than the record is of.
 
 ## Whose code is inside
 
@@ -42,7 +56,7 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 | Check | What it shows |
 |---|---|
 | `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
-| `verify.py` | exactly the expected files and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; no path of a build machine; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
+| `verify.py` | exactly the expected files and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; no path of a build machine, and in the program no absolute path at all that is not on a short list that was read; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
 | `controls.py` | faults planted in copies of the real archive, its files and its inventory, each refused for its own reason |
 | `runtime.py` | without a network: versions, help and errors, by a path, through a link and moved; which certificates are used; the tests of the executable from this repository, and that they fail for a stand-in |
 | the whole test suite | the program's own tests, built from the locked packages, on this target |
@@ -69,7 +83,8 @@ After a publication `published.py` installs by the documented commands. It compa
 | `preflight.py` | decides what a run is for; checks versions, notes and documented commands |
 | `common.py` | the targets; checksums, commands, downloads |
 | `pins.py`, `packages.lock.tsv` | every input from outside |
-| `lock.py` | reads the lock, writes cabal's project, compares the plan |
+| `lock.py` | reads the lock, writes cabal's project, compares the plan, compares with nixpkgs |
+| `nixpkgs.nix`, `nixpkgs.json` | what the pinned nixpkgs has of the packages in the lock |
 | `build.py` | fetches the inputs; builds the program and the tests |
 | `inventory.py`, `ghc_texts.py`, `licences/` | whose code is inside; notices |
 | `package.py`, `RELINKING.md` | puts the archive together |
@@ -99,6 +114,14 @@ A failed build on a Mac leaves `/private/tmp/shisan-build` behind for reading, a
 ## Changing an input
 
 - **A pin:** change its lines in `pins.py`. For a new GHC, run `ghc_texts.py` on its source, and read `BIGNUM_OWN` in `build.py` and the entries of `WORKS` and `STATED` that name GHC again.
+- **nixpkgs:** when `flake.lock` changes, write the record again and bring the lock to its versions:
+
+  ```sh
+  cd .github/scripts/release
+  nix eval --json --impure --file nixpkgs.nix | python3 -m json.tool --sort-keys > nixpkgs.json
+  python3 lock.py compare
+  ```
+
 - **The Haskell packages:** let cabal resolve the new versions against Hackage with the pinned GHC and `zlib +bundled-c-zlib`, then write the lock from its plan and index:
 
   ```sh
