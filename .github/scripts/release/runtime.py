@@ -4,6 +4,7 @@ Every run has an environment made from nothing, and the program is started by it
 the sandbox on macOS and by containers without one on Linux; each place shows that it holds. On Linux the archive runs in
 the images of IMAGES, none of which has anything of the build. What needs the network is in live.py."""
 
+import concurrent.futures
 import os
 import re
 import shutil
@@ -179,17 +180,15 @@ def check_trust(place, base, tree):
     has_store = any(place.run({}, ["/bin/grep", "-q", "BEGIN CERTIFICATE", f] if place.image else ["/usr/bin/grep", "-q", "BEGIN CERTIFICATE", f])[0] == 0 for f in SYSTEM_STORES)
     system = NOT_REACHED if has_store else NOT_CONTACTED
 
-    def case(what, wanted, **more):
-        code, out, err = place.run(dict(s.env, **more), [program])
-        require((code, err) == (3, "") and wanted in out and (NOT_REACHED + NOT_CONTACTED).replace(wanted, "") not in out, "%s: exit status %d, %r, expected %r" % (what, code, (out + err)[-400:], wanted))
+    cases = (("the system's certificates", system, {}), ("SSL_CERT_FILE empty", system, {"SSL_CERT_FILE": ""}), ("SSL_CERT_FILE names certificates", NOT_REACHED, {"SSL_CERT_FILE": paths["good"]}),
+             ("SSL_CERT_FILE names no file", NOT_CONTACTED, {"SSL_CERT_FILE": paths["missing"]}), ("SSL_CERT_FILE names an empty file", NOT_CONTACTED, {"SSL_CERT_FILE": paths["empty"]}),
+             ("SSL_CERT_FILE names a file without certificates", NOT_CONTACTED, {"SSL_CERT_FILE": paths["nonsense"]}))
+    # Side by side: they only read, and without a network a name lookup can wait for seconds before it fails.
+    with concurrent.futures.ThreadPoolExecutor(len(cases)) as pool:
+        answers = list(pool.map(lambda c: place.run(dict(s.env, **c[2]), [program]), cases))
+    for (what, wanted, _more), (code, out, err) in zip(cases, answers):
+        require((code, err) == (3, "") and wanted in out and (NOT_REACHED + NOT_CONTACTED).replace(wanted, "") not in out, "%s in %s: exit status %d, %r, expected %r" % (what, place.name, code, (out + err)[-400:], wanted))
         done.append(what)
-
-    case("the system's certificates", system)
-    case("SSL_CERT_FILE empty", system, SSL_CERT_FILE="")
-    case("SSL_CERT_FILE names certificates", NOT_REACHED, SSL_CERT_FILE=paths["good"])
-    case("SSL_CERT_FILE names no file", NOT_CONTACTED, SSL_CERT_FILE=paths["missing"])
-    case("SSL_CERT_FILE names an empty file", NOT_CONTACTED, SSL_CERT_FILE=paths["empty"])
-    case("SSL_CERT_FILE names a file without certificates", NOT_CONTACTED, SSL_CERT_FILE=paths["nonsense"])
     return all_of(done, TRUST)
 
 
@@ -231,11 +230,15 @@ def check_all(tree, target, version, scratch, suite, checkout):
     shutil.copytree(tree, moved)
     inside = os.path.join(scratch, "shisan-test")
     shutil.copy(suite, inside)
-    results = {}
-    for name, image in places(target):
+
+    def one(name, image):
         base = os.path.join(scratch, name)
         os.makedirs(base)
         with Place(name, image, scratch, checkout) as place:
-            results[name] = {"commands": check_commands(place, base, moved, version), "trust": check_trust(place, base, moved),
-                             "suite": check_suite(place, base, moved, inside, checkout, "/executable/"), "stand-in": check_stand_in(place, base, inside, checkout, version)}
-    return results
+            return {"commands": check_commands(place, base, moved, version), "trust": check_trust(place, base, moved),
+                    "suite": check_suite(place, base, moved, inside, checkout, "/executable/"), "stand-in": check_stand_in(place, base, inside, checkout, version)}
+    # Each place has its own container and directory, so they do not meet.
+    there = places(target)
+    with concurrent.futures.ThreadPoolExecutor(len(there)) as pool:
+        waiting = {name: pool.submit(one, name, image) for name, image in there}
+        return {name: w.result() for name, w in waiting.items()}

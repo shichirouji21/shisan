@@ -195,7 +195,9 @@ def linked(change):
 
 
 def with_file(text, macos, file):
-    return text.replace("# Sections:", "[9999] %s\n# Sections:" % file, 1) if macos else text + "\nLOAD %s\n" % file
+    """A map in which something of this library was linked. GNU ld also lists libraries of which nothing was taken; those
+    are not inside, so naming the file alone would plant no fault."""
+    return text.replace("# Sections:", "[9999] %s(strange.o)\n# Sections:" % file, 1) if macos else text + "\nLOAD %s\n%s(strange.o)\n" % (file, file)
 
 
 def without_works(target, _map_text, _work, _plan, _hackage):

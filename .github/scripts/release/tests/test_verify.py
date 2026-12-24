@@ -52,6 +52,31 @@ class Map(unittest.TestCase):
                 self.observe(text)
 
 
+class Inputs(unittest.TestCase):
+    """Every control on the inventory's inputs, on small maps of both linkers, next to a map and a plan that pass. The
+    hosted runs do the same with the real ones."""
+
+    HACKAGE = ["%s-%s" % (p.name, p.version) for p in inventory.lock.read_lock() if p.use == "program"]
+    MAPS = {"macos-arm64": Map.MACOS,
+            "linux-x64": "Archive member included\n\n/w/gmp/lib/libgmp.a(add.o)\n/w/ghc/lib/x/libHSbase-4.20.2.0-c1.a(B.o)\n/w/cabal/store/ghc/tls-2/lib/libHStls-2.a(A.o)\n/w/ghc/lib/x/libCffi.a(c.o)\n/usr/lib/libc.a(d.o)\n"
+                         "/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/libgcc.a(e.o)\n\nLinker script and memory map\n\nLOAD /w/tmp/ghc1/x.o\nLOAD /w/gmp/lib/libgmp.a\nLOAD /w/ghc/lib/x/libHSbase-4.20.2.0-c1.a\n"
+                         "LOAD /w/cabal/store/ghc/tls-2/lib/libHStls-2.a\nLOAD /w/ghc/lib/x/libCffi.a\nLOAD /usr/lib/libc.a\nLOAD /usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/libgcc.a\nLOAD /opt/only/offered.a\n"}
+
+    def plan(self):
+        split = lambda n: dict(zip(("pkg-name", "pkg-version"), n.rsplit("-", 1)))
+        parts = [dict(split(p), type="configured", id="tls-2" if p.startswith("tls-") else p, depends=[]) for p in self.HACKAGE] + [dict(split(l), type="pre-existing", id=l, depends=[]) for l in pins.GHC_LIBRARIES]
+        return {"install-plan": parts + [{"type": "configured", "id": "exe", "pkg-name": "shisan", "pkg-version": "1.0.0", "component-name": "exe:shisan", "depends": [p["id"] for p in parts]}]}
+
+    def test_each_is_refused_for_its_reason_and_the_good_inputs_pass(self):
+        for target, text in self.MAPS.items():
+            plan = self.plan()
+            controls.linked(lambda t, _m, h, g: (t, h, g))(target, text, "/w", plan, self.HACKAGE)
+            inventory.lock.check_program(plan, inventory.lock.read_lock(), pins.GHC_LIBRARIES)
+            for name, look, reason in controls.INPUTS:
+                with self.subTest(target=target, control=name):
+                    self.assertEqual(controls.refused(name, reason, lambda: look(target, text, "/w", plan, self.HACKAGE)), name)
+
+
 class Tables(unittest.TestCase):
     def test_every_work_is_required_and_every_requirement_is_a_component(self):
         for target in TARGETS:
