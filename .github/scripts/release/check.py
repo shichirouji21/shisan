@@ -73,6 +73,8 @@ def check(a, evidence, say):
         archive.unpack(file, tree)
         static = lambda t: verify.check_tree(t, target, version, a.state, a.source_sha, a.tooling_sha, checkout)
         info = static(tree)
+        with open(os.path.join(out, "build-info.json"), encoding="utf-8") as f:
+            verify.check_places(json.load(f).get("places"))
         members = verify.members(tree)
         say("the files of the archive")
         planted = controls.run_controls(tree, file, out, build.WORK[target.split("-")[0]], scratch, target, static)

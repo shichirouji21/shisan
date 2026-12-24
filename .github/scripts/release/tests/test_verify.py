@@ -1,20 +1,42 @@
+import os
 import re
+import shutil
+import tempfile
 import unittest
 
+import build
 import controls
 import inventory
 import package
 import pins
 import verify
-from common import TARGETS, Refused
+from common import TARGETS, Refused, write_text
 
 
 class Paths(unittest.TestCase):
-    def test_places_of_a_build_machine_are_found(self):
-        for text in ("/nix/store/abc-x", "x/opt/homebrew/lib", "/usr/local/Cellar/x", "/usr/local/lib/x", "/Users/somebody", "/home/runner/work", "/opt/hostedtoolcache/x", "/private/tmp/shisan-build/x", "/private/var/folders", "/build/source", "\0/build/ghc", "a b /build/x"):
+    def test_every_root_is_found_whatever_stands_before_it(self):
+        for target in TARGETS:
+            for name, paths in controls.places(target):
+                for path in paths:
+                    with self.subTest(path), self.assertRaises(Refused) as e:
+                        verify.check_bytes(b"\0" + path.encode() + b"\0", "x", target.split("-")[0])
+                    self.assertIn("names a place of a build machine", str(e.exception))
+
+    def test_other_paths_are_not(self):
+        for text in ("", "dist/build/Toml/Syntax/Parser.hs", "/shisan/lib/x", "/usr/lib/libSystem.B.dylib", "/etc/ssl/cert.pem", "/usr/local/share/", "~/.config/shisan", "/var/tmp", "/tmp", "/System/Library/Frameworks/x"):
             with self.subTest(text):
-                self.assertTrue(verify.foreign_path(b"\0" * 5 + text.encode() + b"\0"))
-        self.assertEqual(verify.foreign_path(b"/build/x"), "/build/")
+                self.assertIsNone(verify.foreign_path(text.encode()))
+
+    def test_a_place_of_the_build_that_the_search_does_not_know_ends_it(self):
+        real = [build.WORK["linux"], build.WORK["macos"] + "/tmp", "/root", "/tmp", "/home/runner/work/_temp/downloads", "/Users/runner", "/private/var/folders/a/T", "/var/folders/a/T", "/opt/homebrew/bin",
+                "/usr/libexec/gcc/x86_64-alpine-linux-musl/15.2.0", "/Applications/Xcode_16.4.app/Contents/Developer", "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"]
+        verify.check_places(real)
+        for places in (real + ["/srv/agent/work"], ["/data"], [], None, "x", [1], ["relative"]):
+            with self.subTest(places), self.assertRaises(Refused):
+                verify.check_places(places)
+
+    def test_the_build_names_its_places_and_not_those_of_the_system(self):
+        self.assertEqual(build.places_of("/usr/bin", "/bin", "", None, "/x/../y/", "/y"), ["/y"])
 
     def test_a_path_that_nobody_has_read_is_found_without_being_on_a_list(self):
         for path in ("/var/folders/ab/c0d/T/ghc1_0/ghc_1.o", "/tmp/cc12ab.o", "/tmp/ghc1_0/ghc_2.s", "/mnt/ci/x", "/root/.cabal/x", "/a1/b", "/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/crtend.o", "/shisan/other", "/etc/ssl/private/x"):
@@ -31,10 +53,24 @@ class Paths(unittest.TestCase):
         for target in TARGETS:
             self.assertIsNone(verify.foreign_path((package.notice("1.0.0", target) + package.relinking()).encode()))
 
-    def test_other_paths_are_not(self):
-        for text in ("", "dist/build/Toml/Syntax/Parser.hs", "/shisan/lib/x", "/usr/lib/libSystem.B.dylib", "/etc/ssl/cert.pem", "/usr/local/share/", "~/.config/shisan", "/builds/x", "auto-build/x"):
-            with self.subTest(text):
-                self.assertIsNone(verify.foreign_path(text.encode()))
+
+class Layout(unittest.TestCase):
+    def test_the_directories_belong_to_the_exact_set(self):
+        files = {verify.PROGRAM, package.RECORD} | {"licenses/sources/" + n for n in (pins.GMP_SOURCE, package.SOURCE, package.TOOLING, inventory.SUFFIX_LIST)}
+        files |= {"licenses/sources/packages/%s-%s.%s" % (p.name, p.version, end) for p in inventory.lock.read_lock() for end in ("tar.gz", "cabal")}
+        with tempfile.TemporaryDirectory() as d:
+            for f in files:
+                write_text(os.path.join(d, f), "")
+                os.chmod(os.path.join(d, f), 0o755 if f == verify.PROGRAM else 0o644)
+            verify.check_layout(d)
+            verify.check_directories(d)
+            for more in ("lib", "bin/.cache", "licenses/works/empty"):
+                os.makedirs(os.path.join(d, more))
+                with self.subTest(more), self.assertRaises(Refused) as e:
+                    verify.check_directories(d)
+                self.assertIn(more + "/", str(e.exception))
+                shutil.rmtree(os.path.join(d, more if more != "licenses/works/empty" else "licenses/works"))
+            verify.check_directories(d)
 
 
 class Map(unittest.TestCase):

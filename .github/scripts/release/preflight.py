@@ -45,10 +45,10 @@ def decide(given, commit_of_tag):
         require(tag and given["source"] and given["tooling"], "%s needs release_tag, expected_source_sha and expected_tooling_sha" % mode)
     if mode == "verify-published":
         require(re.fullmatch(r"[0-9a-f]{64}", given["manifest"]), "verify-published needs expected_manifest_sha256, kept from before the publication")
-        require(not given["waive_age"] or given["repository"] != documented.REPOSITORY, "the age limit is not waived for %s" % documented.REPOSITORY)
+        require(not given["waive_age"] or documented.may_waive(given["repository"]), "the age limit is not waived for %s" % given["repository"])
     source = head
     if tag:
-        require(re.fullmatch(r"v\d+\.\d+\.\d+", tag), "not a release tag: %r" % tag)
+        require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag), "not a release tag: %r" % tag)
         source = commit_of_tag(tag)
     require(COMMIT.fullmatch(source), "the source is no commit")
     require(not given["source"] or given["source"] == source, "the source is %s, not %s" % (source, given["source"]))

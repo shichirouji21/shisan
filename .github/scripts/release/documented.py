@@ -17,6 +17,12 @@ PINNED = ("docs/installation.md", "## mise, a fixed version")
 UNPINNED = ("README.md", "### Imperative (mise)")
 
 
+def may_waive(repository):
+    """Whether mise's age limit may be lifted there: in a scratch repository, which has "rehearsal" in its name. Never in
+    the real one, however it is spelled; GitHub does not tell upper from lower case."""
+    return repository.strip().casefold() != REPOSITORY.casefold() and "rehearsal" in repository.casefold().split("/")[-1]
+
+
 def commands(text, heading):
     """The shell blocks of the section under exactly this heading."""
     lines = text.splitlines()

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 import archive
 import build
@@ -252,6 +253,10 @@ def main():
         compile_offline(target, downloads, source, out, changed, a.jobs)
         if os.path.exists(os.path.join(downloads, "acquisitions.jsonl")):
             shutil.copy(os.path.join(downloads, "acquisitions.jsonl"), out)
+        # The places of this side of the build as well: on Linux the container does not know them.
+        built = json.loads(read_text(os.path.join(out, "build-info.json")))
+        here = build.places_of(checkout, downloads, base, os.path.abspath(a.dist), HERE, tempfile.gettempdir(), *(os.environ.get(n) for n in ("HOME", "TMPDIR", "RUNNER_TEMP", "RUNNER_TOOL_CACHE", "GITHUB_WORKSPACE")))
+        write_json(os.path.join(out, "build-info.json"), dict(built, places=sorted(set(built["places"]) | set(here))))
         assemble(tree, target, a.tag, a.state, checkout, a.source_sha, a.tooling_sha, downloads, out, source)
         check_source(checkout, a.source_sha)
         os.makedirs(a.dist, exist_ok=True)

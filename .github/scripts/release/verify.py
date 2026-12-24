@@ -34,11 +34,12 @@ KNOWN = {
 }
 # A path of two parts or more that does not go on from something before it, such as an address or dist/build/.
 PATH = re.compile(rb"/(?<![\w.~%$:/-]/)[A-Za-z0-9_.+@%-]{2,}(?:/[A-Za-z0-9_.+@%-]*)+")
-# Places of a build machine or a package manager that no shipped file may name, wherever in a line they stand. The files below licenses/sources/ are
-# exempt: they are other projects' files and this project's own source, byte for byte.
-FOREIGN = (b"/nix/store/", b"/opt/homebrew", b"/usr/local/Cellar/", b"/usr/local/opt/", b"/usr/local/lib/", b"/Users/", b"/home/", b"/opt/hostedtoolcache", b"/runner/", b"/private/tmp/", b"/private/var/")
-# The build's own directory on Linux, where it is not the end of a longer name such as dist/build/.
-BUILD = re.compile(rb"/build/")
+# Where the builds run and keep their tools: the build's own directory, homes, temporary directories, package managers,
+# compilers and the directories of hosted runners. None of these may occur in a program or in the record of a build,
+# whatever stands before it, so this is a plain search without exceptions. check_places holds the list against the
+# places of the real build in every run.
+ROOTS = ("/shisan-release-build", "/tmp/", "/private", "/var/folders", "/root", "/home", "/Users", "/Volumes", "/mnt", "/opt", "/nix", "/usr/local/Cellar", "/usr/local/opt", "/usr/local/lib", "/usr/local/bin",
+         "/Applications", "/Library/Developer", "/usr/bin", "/usr/include", "/usr/lib/gcc", "/usr/libexec/gcc", "-alpine-linux-musl", "/__w", "/runner", "/workspace", "hostedtoolcache", ".ghcup", ".cabal")
 
 
 def entries(tree):
@@ -50,6 +51,20 @@ def entries(tree):
             require(stat.S_ISREG(mode) or stat.S_ISDIR(mode), "%s is neither a file nor a directory" % os.path.relpath(path, tree))
             if stat.S_ISREG(mode):
                 found[os.path.relpath(path, tree)] = stat.S_IMODE(mode)
+    return found
+
+
+def directories(tree):
+    return {os.path.relpath(os.path.join(d, name), tree) for d, below, _files in os.walk(tree) for name in below}
+
+
+def above(files):
+    """Every directory that these files need."""
+    found = set()
+    for path in files:
+        while os.path.dirname(path):
+            path = os.path.dirname(path)
+            found.add(path)
     return found
 
 
@@ -68,6 +83,11 @@ def check_layout(tree):
     compare(held, expected)
     modes = sorted(f for f, m in found.items() if m != (0o755 if f == PROGRAM else 0o644))
     require(not modes, "wrong permissions: %s" % ", ".join(modes[:5]))
+
+
+def check_directories(tree):
+    """Every directory holds something. This comes after the files were compared, so that a missing file shows as one."""
+    compare({d + "/" for d in directories(tree)}, {d + "/" for d in above(entries(tree))})
 
 
 def compare(found, expected):
@@ -90,35 +110,39 @@ def check_program(tree, target):
 
 
 def foreign_path(data):
-    """The first place of a build machine in some bytes, or None. Plain searches: a program has fifty megabytes."""
-    for place in FOREIGN:
-        if place in data:
-            return place.decode()
-    for found in BUILD.finditer(data):
-        if not re.match(rb"[\w.-]", data[max(0, found.start() - 1):found.start()]):
-            return "/build/"
-    return None
+    """The first root of a build machine in some bytes, or None."""
+    return next((r for r in ROOTS if r.encode() in data), None)
 
 
 def unknown_paths(data, system):
-    """The absolute paths in some bytes that are not among the known ones."""
+    """The absolute paths in some bytes that are not among the known ones. A path that is glued to a letter or to another
+    path is not seen here; ROOTS is for those."""
     known = re.compile(KNOWN["all"] + "|" + KNOWN[system])
     return sorted({p for p in (m.group(0).decode() for m in PATH.finditer(data)) if not known.fullmatch(p)})
 
 
+def check_bytes(data, what, system):
+    """Refuses a program or a record that names a place of the machine that built it."""
+    named = foreign_path(data)
+    require(not named, "%s names a place of a build machine: %s" % (what, named))
+    unknown = unknown_paths(data, system)
+    require(not unknown, "%s has a path that nobody has read: %s" % (what, ", ".join(unknown[:5])))
+
+
 def check_paths(tree, target):
-    """No file names a place of the machine that built it. The notices are also made again from their sources, on another
-    machine when the archives are collected; the program and the record of the build are not, so in these two every path
-    has to be a known one."""
+    """The program and the record of the build name no place of the machine that built them. The other files need no
+    such search: they follow from their sources alone, and are made again and compared in every check, on another
+    machine when the archives are collected."""
     for file in (PROGRAM, package.RECORD):
         with open(os.path.join(tree, file), "rb") as f:
-            unknown = unknown_paths(f.read(), target.split("-")[0])
-        require(not unknown, "%s has a path that nobody has read: %s" % (file, ", ".join(unknown[:5])))
-    for file in sorted(entries(tree)):
-        if not file.startswith("licenses/sources/"):
-            with open(os.path.join(tree, file), "rb") as f:
-                named = foreign_path(f.read())
-            require(not named, "%s names a place of a build machine: %s" % (file, named))
+            check_bytes(f.read(), file, target.split("-")[0])
+
+
+def check_places(places):
+    """Every directory that the real build used is one that ROOTS finds, with something below it."""
+    require(isinstance(places, list) and places and all(isinstance(p, str) and p.startswith("/") for p in places), "nothing says where this was built")
+    missed = [p for p in places if not foreign_path((p + "/").encode())]
+    require(not missed, "the build used places that the search for places does not know: %s" % ", ".join(missed))
 
 
 def check_sources(tree, checkout, source_sha, tooling_sha, version):
@@ -230,6 +254,7 @@ def check_tree(tree, target, version, state, source_sha, tooling_sha, checkout):
     check_paths(tree, target)
     check_sources(tree, checkout, source_sha, tooling_sha, version)
     check_licences(tree, target, version, checkout)
+    check_directories(tree)
     check_required(tree, target)
     info = check_info(tree, target, version, state, source_sha, tooling_sha)
     build.check_tools(info["tools"], target)

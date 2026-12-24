@@ -55,8 +55,8 @@ GMP is under the LGPL, which lets a user change it and link the program again. E
 
 | Check | What it shows |
 |---|---|
-| `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
-| `verify.py` | exactly the expected files and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; no path of a build machine, and in the program no absolute path at all that is not on a short list that was read; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
+| `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive with nothing behind its end |
+| `verify.py` | exactly the expected files, directories and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; [no place of a build machine](#places-of-a-build-machine) in the program; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
 | `controls.py` | faults planted in copies of the real archive, its files and its inventory, each refused for its own reason |
 | `runtime.py` | without a network: versions, help and errors, by a path, through a link and moved; which certificates are used; the tests of the executable from this repository, and that they fail for a stand-in |
 | the whole test suite | the program's own tests, built from the locked packages, on this target |
@@ -67,6 +67,25 @@ Every program runs in an environment made from nothing. On Linux the archive run
 The live checks make four runs with the untouched `config.example.toml` or one coin entered by hand, at least five seconds apart. They judge the program's own words. When the program does not reach a host, `curl` asks that host once. If `curl` reaches it, the program has a defect. If not, or if the host was too slow, the check is unusable. Both fail the job, and the evidence in `live.json` says which it was. The checks say nothing about whether figures are right.
 
 "No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
+
+### Places of a build machine
+
+No program and no record of a build may name a place of the machine that built it. Two searches look for that:
+
+1. `ROOTS` in `verify.py` lists where the builds run and keep their tools: the build's own directory, homes, temporary directories, compilers, package managers and the directories of hosted runners. None of them may occur, whatever stands before it: a flag, a colon, an address. The search has no exceptions. The build's own directory therefore has a name that occurs in nothing else. Every build records the directories that it really used, and the check ends if `ROOTS` would miss one of them.
+2. Every absolute path of two parts or more has to be one of `KNOWN`, the paths that were read in the programs of all three targets. This finds places that nobody thought of. It does not see a path that is glued to a letter or to another path, or one whose first part is a single letter.
+
+The other files of an archive follow from their sources alone. Every check makes them again and compares, and the collection does so on another machine.
+
+### The test suite
+
+The receipts of all targets have to name the same tests, at least 250 of them, each once. The number only tells a whole suite from a part of it. It does not show that these are the right tests: a suite that lost some on every target would pass. That is the comparison with the Nix build, by name. It is not part of the workflow, and the person who prepares a release makes it from `tests.txt` in the evidence:
+
+```sh
+nix develop -c cabal run -v0 --offline shisan-test -- --list-tests | LC_ALL=C sort | diff - <(LC_ALL=C sort tests.txt)
+```
+
+### Receipts
 
 The receipt of an archive has its checksum, that of every file in it, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes the receipts of all targets of one attempt or none. It asks each for every check that belongs to its target, asks all for the same tests, and makes the static checks again.
 
@@ -109,7 +128,7 @@ python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source
 
 The last command asks the providers. With `--no-live` it does not, and writes no receipt.
 
-A failed build on a Mac leaves `/private/tmp/shisan-build` behind for reading, and the next one refuses to start while it is there. Remove it yourself when you have read it. On Linux the containers and the image of a build are removed in every case.
+A failed build on a Mac leaves `/private/tmp/shisan-release-build` behind for reading, and the next one refuses to start while it is there. Remove it yourself when you have read it. On Linux the containers and the image of a build are removed in every case.
 
 ## Changing an input
 

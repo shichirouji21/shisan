@@ -19,7 +19,7 @@ from common import TARGETS, Refused, host_target, read_text, sha256_file, write_
 from test_published import HELD
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../..")
-TAG, VERSION, REPO = "v1.0.0", "1.0.0", "o/r"
+TAG, VERSION, REPO = "v1.0.0", "1.0.0", "o/rehearsal"
 PROGRAM = '#!/bin/sh\n[ "$1" = --version ] || exit 9\necho x >> "$HOME/ran"\necho "shisan 1.0.0"\n'
 
 
@@ -117,6 +117,9 @@ class ByHand(Case):
     def test_an_installation_that_is_not_the_archive(self):
         self.blocks[1] = self.blocks[1].rstrip("\n") + ' && echo "# more" >> "$directory/bin/shisan"\n'
         self.refused("installed something else than the archive: bin/shisan", self.install.by_hand)
+        self.setUp()
+        self.blocks[1] = self.blocks[1].rstrip("\n") + ' && mkdir "$directory/lib"\n'
+        self.refused("installed something else than the archive: lib/", self.install.by_hand)
 
     def test_a_link_to_something_else(self):
         self.blocks[2] = 'mkdir -p "$HOME/.local/bin" && ln -s /bin/echo "$HOME/.local/bin/shisan"\n'
@@ -157,7 +160,7 @@ class Mise(Case):
         write_text(os.path.join(self.place, ".mise.backend"), "its own note\n")
         self.says()
 
-    def says(self, version=VERSION, tool="github:o/r[api_url=x]", ls=0, which=0, found=None, place=None, installed=True):
+    def says(self, version=VERSION, tool="github:o/rehearsal[api_url=x]", ls=0, which=0, found=None, place=None, installed=True):
         listed = json.dumps({tool: [{"version": version, "install_path": place or self.place, "installed": installed}]})
         script = "#!/bin/sh\ncase $1 in\nls) echo '%s'; exit %d;;\nwhich) echo '%s'; exit %d;;\nesac\nexit 9\n" % (listed, ls, found or os.path.join(self.place, verify.PROGRAM), which)
         write_text(os.path.join(self.tools, "mise"), script)
@@ -203,7 +206,7 @@ class Mise(Case):
         """The whole route of the command without a version; `answers` are what it says each time: (status, output)."""
         given = iter(answers)
         self.install.release = {"published_at": self.lately()}
-        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/r"), mock.patch.object(self.install, "mise", lambda *_a: (self.home,) + next(given)):
+        with mock.patch.object(self.install, "one_command", lambda _where: "mise use -g github:o/rehearsal"), mock.patch.object(self.install, "mise", lambda *_a: (self.home,) + next(given)):
             return self.install.unpinned(waive)
 
     def test_only_a_refusal_for_the_age_of_this_release_is_pending(self):
@@ -239,7 +242,7 @@ class Waiver(unittest.TestCase):
         self.case.setUp()
         self.addCleanup(self.case.doCleanups)
 
-    def run_with(self, *answers, waive=False, repo=REPO, more=None):
+    def run_with(self, *answers, waive=False, repo=REPO, more=None, **routes):
         """public.json, the refusal if there was one, and the settings of each time that the client was asked."""
         c, given, settings = self.case, iter(answers), []
         evidence = os.path.join(c.dir, "evidence")
@@ -256,7 +259,7 @@ class Waiver(unittest.TestCase):
             return (c.home,) + next(given)
         refused = None
         clean = dict({k: "" for k in os.environ if any(w in k for w in ("TOKEN", "SECRET", "PASSWORD"))}, **(more or {}))
-        with mock.patch.multiple(published.Install, by_hand=by_hand, pinned=lambda _i: {"state": "passed"}, one_command=lambda _i, _where: "mise use -g github:o/r", mise=asked), \
+        with mock.patch.multiple(published.Install, **dict({"by_hand": by_hand, "pinned": lambda _i: {"state": "passed"}}, **routes), one_command=lambda _i, _where: "mise use -g github:o/rehearsal", mise=asked), \
                 mock.patch.object(published, "fetch", lambda *_a: None), mock.patch.object(published.package, "check_source", lambda *_a: None), mock.patch.object(published.runtime, "fetch_images", lambda *_a: None), mock.patch.dict(os.environ, clean):
             try:
                 published.install(a, evidence)
@@ -281,11 +284,30 @@ class Waiver(unittest.TestCase):
             with self.subTest(answers=len(answers), used=used):
                 made, refused, _settings = self.run_with(*answers, waive=True)
                 self.assertTrue(refused)
-                self.assertEqual((made["verdict"], made["failure"]), ("failed", refused))
+                self.assertEqual((made["verdict"], made["failure"], made["routes"]["mise, no version"]["state"]), ("failed", refused, "failed"))
                 self.assertEqual(made["settings"], published.WAIVED + " for one command: failed" if used else self.NONE)
 
+    def test_each_route_has_its_record_also_one_that_failed(self):
+        self.case.says(version="0.9.0")
+        made, refused, _settings = self.run_with((0, ""))
+        self.assertEqual({k: r["state"] for k, r in made["routes"].items()}, {"by hand": "passed", "mise, fixed version": "passed", "mise, no version": "failed"})
+        self.assertIn("mise chose the release 0.9.0", made["routes"]["mise, no version"]["why"])
+        self.assertIn("mise, no version: mise chose the release 0.9.0", refused)
+
+    def test_a_route_that_failed_does_not_keep_the_next_from_being_tried(self):
+        def fails(_install):
+            raise Refused("made to fail")
+        made, refused, _settings = self.run_with((0, ""), pinned=fails)
+        self.assertEqual({k: r["state"] for k, r in made["routes"].items()}, {"by hand": "passed", "mise, fixed version": "failed", "mise, no version": "passed"})
+        self.assertIn("mise, fixed version: made to fail", refused)
+        made, _refused, settings = self.run_with(by_hand=fails)
+        self.assertEqual({k: r["state"] for k, r in made["routes"].items()}, {"by hand": "failed", "mise, fixed version": "not run", "mise, no version": "not run"})
+        self.assertEqual((made["verdict"], settings), ("failed", []))
+
     def test_the_real_repository_has_no_waiver_and_no_run_has_a_token(self):
-        self.assertIn("the age limit is not waived", self.run_with(waive=True, repo=documented.REPOSITORY)[1])
+        for repo in (documented.REPOSITORY, documented.REPOSITORY.upper(), "Shichirouji21/Shisan", " " + documented.REPOSITORY, "o/r", "rehearsal/shisan"):
+            with self.subTest(repo):
+                self.assertIn("the age limit is not waived", self.run_with(waive=True, repo=repo)[1])
         self.assertIn("the environment has a token", self.run_with(more={"GH_TOKEN": "x"})[1])
 
 

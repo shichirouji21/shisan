@@ -9,10 +9,10 @@ import published
 from common import TARGETS, Refused, sha256_bytes
 from fake_github import FakeGitHub
 
-COMMIT, TAG, REPO = "a" * 40, "v1.0.0", "o/r"
+COMMIT, TAG, REPO = "a" * 40, "v1.0.0", "o/rehearsal"
 PUBLISHED = "2026-12-23T10:00:00Z"
-HELD = ("mise by @jdx \u2013 installing 1 tool\nmise ERROR Failed to install github:o/r@latest: no versions found for github:o/r matching minimum_release_age (24h): it hid 1 release, "
-        "the newest being 1.0.0 (released 2026-12-23, eligible 2026-12-24 10:00 UTC). Install that one now with `github:o/r@1.0.0`, or lower ...")
+HELD = ("mise by @jdx \u2013 installing 1 tool\nmise ERROR Failed to install github:o/rehearsal@latest: no versions found for github:o/rehearsal matching minimum_release_age (24h): it hid 1 release, "
+        "the newest being 1.0.0 (released 2026-12-23, eligible 2026-12-24 10:00 UTC). Install that one now with `github:o/rehearsal@1.0.0`, or lower ...")
 
 
 def at(text):
@@ -40,8 +40,8 @@ class Age(unittest.TestCase):
                 self.ask(now=now)
 
     def test_no_other_failure_becomes_pending(self):
-        for output in ("", "mise ERROR HTTP status client error (403 rate limit exceeded)", "mise ERROR cannot verify shisan-v1.0.0-macos-arm64.tar.gz", "no versions found for github:o/r",
-                       HELD.replace("github:o/r matching", "github:o/other matching"), HELD.replace("being 1.0.0", "being 0.9.0"), HELD.replace("being 1.0.0", "being 1.0.0-rc1")):
+        for output in ("", "mise ERROR HTTP status client error (403 rate limit exceeded)", "mise ERROR cannot verify shisan-v1.0.0-macos-arm64.tar.gz", "no versions found for github:o/rehearsal",
+                       HELD.replace("github:o/rehearsal matching", "github:o/other matching"), HELD.replace("being 1.0.0", "being 0.9.0"), HELD.replace("being 1.0.0", "being 1.0.0-rc1")):
             with self.subTest(output), self.assertRaises(Refused):
                 self.ask(output=output)
 
@@ -105,12 +105,16 @@ class Look(unittest.TestCase):
         def half(): self.release["assets"][0]["state"] = "starter"
         def moved(): self.hub.tag(TAG, "b" * 40)
         def no_time(): self.release["published_at"] = None
-        for change in (draft, prerelease, fewer, more, no_digest, half, moved, no_time):
+        reasons = {draft: "still a draft", prerelease: "is a prerelease", fewer: "the release holds", more: "the release holds", no_digest: "with None, not sha256:", half: "is starter", moved: "names the commit", no_time: "no time of publication"}
+        for change, reason in reasons.items():
             with self.subTest(change.__name__):
                 self.setUp()
+                # A server that hands out whatever has the tag, a draft too.
+                self.hub.fault[("GET", "releases/tags/")] = lambda h, _n: h.answer(200, self.release) or True
                 change()
-                with self.assertRaises(Refused):
+                with self.assertRaises(Refused) as e:
                     self.look()
+                self.assertIn(reason, str(e.exception))
 
 
 class Documented(unittest.TestCase):
@@ -126,9 +130,9 @@ class Documented(unittest.TestCase):
                 documented.commands(text, heading)
 
     def test_puts_a_rehearsal_repository_in_the_place_of_the_real_one(self):
-        self.assertEqual(documented.for_repository("get shichirouji21/shisan/x", "o/r"), "get o/r/x")
+        self.assertEqual(documented.for_repository("get shichirouji21/shisan/x", "o/rehearsal"), "get o/rehearsal/x")
         with self.assertRaises(Refused):
-            documented.for_repository("get somebody/else", "o/r")
+            documented.for_repository("get somebody/else", "o/rehearsal")
 
 
 if __name__ == "__main__":

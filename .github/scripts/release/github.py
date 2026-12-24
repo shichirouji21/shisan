@@ -13,6 +13,7 @@ replaces or deletes anything, and tries no write twice.
 The token is GH_TOKEN. GitHub shows drafts only in the list of releases, and only to who may write."""
 
 import argparse
+import contextlib
 import http.client
 import json
 import os
@@ -30,6 +31,15 @@ PAGES = 50
 
 class NoAnswer(Refused):
     """GitHub did not say what was asked. This says nothing about what is there."""
+
+
+@contextlib.contextmanager
+def understood():
+    """An answer in another form than GitHub's is a refusal like any other, and not a crash that says nothing."""
+    try:
+        yield
+    except (KeyError, TypeError, AttributeError, IndexError, ValueError) as e:
+        raise NoAnswer("GitHub answers in a form that is not known here: %s %s" % (type(e).__name__, e))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -73,7 +83,11 @@ class GitHub:
 
     def commit(self, tag):
         """The commit that an annotated tag names, through tags of tags if need be."""
-        require(re.fullmatch(r"v\d+\.\d+\.\d+", tag), "not a release tag: %r" % tag)
+        require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag), "not a release tag: %r" % tag)
+        with understood():
+            return self.peel(tag)
+
+    def peel(self, tag):
         ref = self.get("git/ref/tags/" + tag)
         require(isinstance(ref, dict) and ref.get("ref") == "refs/tags/" + tag, "GitHub answers with another ref than %s" % tag)
         held = ref["object"]
@@ -101,13 +115,14 @@ class GitHub:
 
     def draft(self, tag, commit):
         self.require_commit(tag, commit)
-        matching = [r for r in self.releases() if r["tag_name"] == tag]
-        require(len(matching) == 1, "%d releases for %s; exactly one is needed" % (len(matching), tag))
-        check_release(matching[0], tag, matching[0]["id"], {}, draft=True)
-        return matching[0]["id"]
+        with understood():
+            matching = [r for r in self.releases() if r["tag_name"] == tag]
+            require(len(matching) == 1, "%d releases for %s; exactly one is needed" % (len(matching), tag))
+            check_release(matching[0], tag, matching[0]["id"], {}, draft=True)
+            return matching[0]["id"]
 
     def release(self, release_id):
-        require(re.fullmatch(r"[1-9]\d*", str(release_id)), "not the id of a release: %r" % release_id)
+        require(re.fullmatch(r"[1-9][0-9]*", str(release_id)), "not the id of a release: %r" % release_id)
         return self.get("releases/%s" % release_id)
 
     def download(self, asset):
@@ -126,36 +141,47 @@ class GitHub:
     # ---- the one that writes
 
     def attach(self, tag, commit, release_id, bundle, say=print):
+        """Fills the empty draft. Whatever goes wrong on the way ends it with a list of what the draft holds."""
         digests = files_of(bundle, tag)
-        sent = {}
-        for name in sorted(digests):
-            # Again before each file: nobody else may be changing the release, and this is how it would show.
-            self.require_commit(tag, commit)
-            check_release(self.release(release_id), tag, release_id, sent, draft=True)
-            with open(os.path.join(bundle, name), "rb") as f:
-                data = f.read()
-            require(sha256_bytes(data) == digests[name], "%s changed" % name)
-            url = "%s/repos/%s/releases/%s/assets?name=%s" % (self.uploads, self.repo, release_id, urllib.parse.quote(name))
-            try:
-                status, _headers, body = self.request("POST", url, data=data)
-                require(status == 201, "sending %s was answered with %d: %s" % (name, status, body[:200].decode("utf-8", "replace")))
-                sent[name] = digests[name]
-                check_release(self.release(release_id), tag, release_id, sent, draft=True)
-            except Refused as e:
-                raise Refused("%s\nThe draft may hold part of the files. Nothing was tried again. %s" % (e, self.holdings(release_id)))
-            say("attached %s" % name)
-        self.compare(tag, commit, release_id, bundle, draft=True, say=say)
+        sent, tried = {}, []
+        try:
+            with understood():
+                require(str(self.draft(tag, commit)) == str(release_id), "the empty draft of %s is not %s" % (tag, release_id))
+                for name in sorted(digests):
+                    # Again before each file: nobody else may be changing the release, and this is how it would show.
+                    self.require_commit(tag, commit)
+                    check_release(self.release(release_id), tag, release_id, sent, draft=True)
+                    with open(os.path.join(bundle, name), "rb") as f:
+                        data = f.read()
+                    require(sha256_bytes(data) == digests[name], "%s changed" % name)
+                    tried.append(name)
+                    status, _headers, body = self.request("POST", "%s/repos/%s/releases/%s/assets?name=%s" % (self.uploads, self.repo, release_id, urllib.parse.quote(name)), data=data)
+                    require(status == 201, "sending %s was answered with %d: %s" % (name, status, body[:200].decode("utf-8", "replace")))
+                    sent[name] = digests[name]
+                    say("attached %s" % name)
+                self.compare(tag, commit, release_id, bundle, draft=True, say=say)
+        except Refused as e:
+            writes = "Writes begun: %s; confirmed: %s." % (", ".join(tried), ", ".join(sorted(sent)) or "none") if tried else "No file was sent."
+            raise Refused("%s\n%s Nothing was tried again, and nothing was removed.\n%s" % (e, writes, self.holdings(release_id)))
 
     def holdings(self, release_id):
+        """What a release holds now, file by file, for whoever has to look at it."""
         try:
-            assets = self.release(release_id)["assets"]
-            return "It holds: %s" % ("; ".join("%s, %s bytes, %s, %s" % (a["name"], a["size"], a["state"], a.get("digest")) for a in assets) or "nothing")
-        except (Refused, KeyError, TypeError) as e:
-            return "What it holds is not known: %s" % e
+            with understood():
+                release = self.release(release_id)
+                state = "draft" if release["draft"] else "PUBLISHED release"
+                files = ["  %s, %s bytes, %s, %s" % (a.get("name"), a.get("size"), a.get("state"), a.get("digest")) for a in release["assets"]]
+                return "The %s %s of %s holds %d files:\n%s" % (state, release_id, release.get("tag_name"), len(files), "\n".join(files) or "  nothing")
+        except Refused as e:
+            return "What the draft holds is not known: %s" % e
 
     def compare(self, tag, commit, release_id, bundle, draft, say=print):
         digests = files_of(bundle, tag)
         self.require_commit(tag, commit)
+        with understood():
+            self.compare_files(tag, release_id, digests, draft, say)
+
+    def compare_files(self, tag, release_id, digests, draft, say):
         release = self.release(release_id)
         check_release(release, tag, release_id, digests, draft)
         for asset in release["assets"]:

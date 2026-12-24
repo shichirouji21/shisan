@@ -50,7 +50,7 @@ class Decide(unittest.TestCase):
     def test_refuses_other_places_and_commits(self):
         for base in (ATTACH, VERIFY):
             for more in (dict(ref="refs/heads/other"), dict(ref="refs/tags/v1.0.0"), dict(ref="refs/heads/main2"), dict(source=OTHER), dict(source=""), dict(source=TAGGED[:12]), dict(tooling=OTHER),
-                         dict(tooling=""), dict(tag=""), dict(tag="v1.0.1"), dict(tag="1.0.0"), dict(tag="v1.0"), dict(tag="v1.0.0-rc1"), dict(tag="main"), dict(event="push"), dict(event="schedule"), dict(event="pull_request_target")):
+                         dict(tooling=""), dict(tag=""), dict(tag="v1.0.1"), dict(tag="1.0.0"), dict(tag="v1.0"), dict(tag="v1.0.0-rc1"), dict(tag="v\u0661.0.0"), dict(tag="main"), dict(event="push"), dict(event="schedule"), dict(event="pull_request_target")):
                 with self.subTest(action=base["action"], more=more), self.assertRaises(Refused):
                     self.decide(base, more)
 
@@ -66,8 +66,10 @@ class Decide(unittest.TestCase):
 
     def test_the_age_limit_is_waived_in_a_rehearsal_only(self):
         self.assertEqual(self.decide(VERIFY, dict(waive_age=True, repository="shichirouji21/shisan-rehearsal-x"))["waive_age"], "yes")
-        with self.assertRaises(Refused):
-            self.decide(VERIFY, dict(waive_age=True))
+        for name in (REAL, REAL.upper(), "Shichirouji21/Shisan", "o/r", "rehearsal/shisan"):
+            with self.subTest(name), self.assertRaises(Refused) as e:
+                self.decide(VERIFY, dict(waive_age=True, repository=name))
+            self.assertIn("the age limit is not waived", str(e.exception))
 
     def test_reads_the_steps_variables(self):
         self.assertIs(preflight.read({"INPUT_WAIVE_AGE": "true"})["waive_age"], True)

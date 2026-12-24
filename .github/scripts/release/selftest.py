@@ -1,6 +1,7 @@
 """Runs the tests of the release scripts, each file in a process of its own. Fails when a test fails or is skipped,
 when a file has none, or when a file does not say how it ended."""
 
+import ast
 import concurrent.futures
 import glob
 import json
@@ -18,7 +19,18 @@ def one(name):
     print(json.dumps([result.testsRun, len(result.failures), len(result.errors), len(result.skipped)]))
 
 
+def twice(path):
+    """Tests of a file that Python drops without a word, because a later one of the same class has their name."""
+    with open(path, encoding="utf-8") as f:
+        classes = [c for c in ast.parse(f.read()).body if isinstance(c, ast.ClassDef)]
+    held = [(c.name, d.name) for c in classes for d in c.body if isinstance(d, ast.FunctionDef)] + [(c.name, "") for c in classes]
+    return sorted({"%s.%s" % h for h in held if held.count(h) > 1})
+
+
 def main():
+    dropped = [n for p in sorted(glob.glob(os.path.join(HERE, "tests", "*.py"))) for n in twice(p)]
+    if dropped:
+        sys.exit("selftest: there twice, so one of them never runs: %s" % ", ".join(dropped))
     names = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(HERE, "tests", "test_*.py")))
     start = lambda name: subprocess.run([sys.executable, "-B", os.path.abspath(__file__), name], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     total, good = [0, 0, 0, 0], bool(names)

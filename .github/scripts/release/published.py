@@ -73,6 +73,8 @@ def verdict(routes):
     """"passed" only when every route ran as it is written; "incomplete" while something is pending or was waived."""
     require(set(routes) == {"by hand", "mise, fixed version", "mise, no version"}, "not every route was tried")
     states = [r["state"] for r in routes.values()]
+    failed = ["%s: %s" % (name, r.get("why")) for name, r in routes.items() if r["state"] in ("failed", "not run")]
+    require(not failed, "\n".join(failed))
     require(all(s in ("passed", "pending", "passed, not as written") for s in states) and [routes[k]["state"] for k in ("by hand", "mise, fixed version")] == ["passed"] * 2, "a route failed")
     return "passed" if set(states) == {"passed"} else "incomplete"
 
@@ -94,8 +96,11 @@ def look(hub, tag, commit, manifest):
 # ------------------------------------------------------------------ installing
 
 def contents(tree):
-    """{path: (mode, checksum)} of the files of a tree; what mise keeps beside them at the top does not count."""
-    return {f: (m, sha256_file(os.path.join(tree, f))) for f, m in verify.entries(tree).items() if not re.fullmatch(r"\.mise[^/]*", f)}
+    """{path: (mode, checksum)} of the files of a tree, and its directories; what mise keeps beside them at the top does
+    not count."""
+    held = {f: (m, sha256_file(os.path.join(tree, f))) for f, m in verify.entries(tree).items()}
+    held.update({d + "/": "directory" for d in verify.directories(tree)})
+    return {f: what for f, what in held.items() if not re.match(r"\.mise[^/]*(/|$)", f)}
 
 
 def shell(command, home, path, env, cwd):
@@ -308,8 +313,16 @@ class Install:
         return {"state": "passed, not as written", "command": command, "waived with": WAIVED, "as written from": until}
 
 
+def tried(route):
+    """The record of a route. One that fails has its entry as well, and does not keep the others from being tried."""
+    try:
+        return route()
+    except (Refused, OSError, subprocess.SubprocessError) as e:
+        return {"state": "failed", "why": str(e)}
+
+
 def install(a, evidence):
-    require(not a.waive_age or a.repo != documented.REPOSITORY, "the age limit is not waived for %s" % documented.REPOSITORY)
+    require(not a.waive_age or documented.may_waive(a.repo), "the age limit is not waived for %s" % a.repo)
     require(not [k for k in os.environ if re.search(r"TOKEN|SECRET|PASSWORD", k) and os.environ[k]], "the environment has a token; public files are fetched without one")
     release = json.loads(read_text(a.state_of_release))
     require((release.get("tag"), release.get("commit")) == (a.tag, a.commit) and release["digests"]["SHA256SUMS"] == a.manifest, "%s is about another release" % a.state_of_release)
@@ -330,9 +343,8 @@ def install(a, evidence):
     try:
         runtime.fetch_images(target, os.path.join(evidence, "images.jsonl"))
         i = Install(a, scratch, release, say)
-        routes["by hand"] = i.by_hand()
-        routes["mise, fixed version"] = i.pinned()
-        routes["mise, no version"] = i.unpinned(a.waive_age)
+        for name, route in (("by hand", i.by_hand), ("mise, fixed version", i.pinned), ("mise, no version", lambda: i.unpinned(a.waive_age))):
+            routes[name] = tried(route) if name == "by hand" or i.trusted else {"state": "not run", "why": "no download was found to be the kept archive, so there is nothing to compare with"}
         result["verdict"] = verdict(routes)
     except Refused as e:
         result.update(verdict="failed", failure=str(e))

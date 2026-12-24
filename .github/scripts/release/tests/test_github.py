@@ -150,6 +150,64 @@ class Attach(Case):
                     self.attach()
                 self.assertEqual(self.posts(), [])
 
+    def assert_inventory(self, text, names, state="draft"):
+        """The refusal lists every file that the release holds, with size, state and digest."""
+        self.assertIn("The %s %d of %s holds %d files:" % (state, self.id, self.release["tag_name"], len(names)), text)
+        for a in self.release["assets"]:
+            self.assertIn("  %s, %s bytes, %s, %s" % (a["name"], a["size"], a["state"], a["digest"]), text)
+        self.assertEqual([a["name"] for a in self.release["assets"]], list(names))
+
+    def at_the_third_write(self, change):
+        """Something happens after two files were sent, before the checks for the third."""
+        done = []
+
+        def before(method, path):
+            if len(self.posts()) == 2 and method == "GET" and "git/ref" in path and not done:
+                done.append(1)
+                change()
+        self.hub.before = before
+
+    def test_a_moved_tag_and_a_foreign_file_end_it_with_an_inventory(self):
+        for change, says, more in ((lambda: self.hub.tag(TAG, OTHER), "names the commit " + OTHER, []), (lambda: self.release.update(tag_name="v1.0.1"), "release %d is for v1.0.1", []), (lambda: self.hub.asset(self.release, "foreign", b"xyz"), "holds SHA256SUMS, foreign, ", ["foreign"])):
+            with self.subTest(says):
+                self.setUp()
+                self.at_the_third_write(change)
+                text = self.refused(says % self.id if "%d" in says else says, self.attach)
+                self.assertIn("Writes begun: %s; confirmed: %s. Nothing was tried again, and nothing was removed." % ((", ".join(NAMES[:2]),) * 2), text)
+                self.assert_inventory(text, NAMES[:2] + more)
+                self.assertEqual(len(self.posts()), 2)
+
+    def test_an_answer_in_another_form_is_a_refusal_with_what_is_known(self):
+        for body in ({"id": 1}, [], {"assets": [{"id": 1}]}, {"assets": [None]}, {"assets": 3}, None):
+            with self.subTest(body):
+                self.setUp()
+                broken = lambda h, _n: len(self.posts()) == 2 and (h.answer(200, dict(self.release, **body) if isinstance(body, dict) else body) or True)
+                self.hub.fault = {("GET", r"releases/\d+$"): broken}
+                text = self.refused("Nothing was tried again", self.attach)
+                self.assertEqual(len(self.posts()), 2)
+                self.assertRegex(text, r"What the draft holds is not known|holds \d files")
+
+    def test_a_release_that_is_published_while_the_files_are_read_back_is_not_called_a_draft(self):
+        def before(_method, path):
+            if path.startswith("/storage/"):
+                self.release["draft"] = False
+        self.hub.before = before
+        text = self.refused("the release of v1.0.0 is published; its files are final", self.attach)
+        self.assert_inventory(text, NAMES, state="PUBLISHED release")
+
+    def test_a_second_release_of_the_tag_ends_it_before_the_first_write(self):
+        for draft in (True, False):
+            with self.subTest(draft):
+                self.setUp()
+                self.hub.release(TAG, draft=draft)
+                self.assertIn("No file was sent.", self.refused("2 releases for v1.0.0", self.attach))
+                self.assertEqual(self.posts(), [])
+
+    def test_another_draft_than_the_one_that_was_found_is_refused(self):
+        self.id += 1
+        self.refused("the empty draft of v1.0.0 is not ", self.attach)
+        self.assertEqual(self.posts(), [])
+
     def test_stops_when_somebody_else_changes_something_between_two_files(self):
         def published(): self.release["draft"] = False
         def moved(): self.hub.tag(TAG, OTHER)
@@ -180,8 +238,8 @@ class Attach(Case):
             with self.subTest(name):
                 self.setUp()
                 self.hub.fault = {("POST", "assets"): fault}
-                text = self.refused("Nothing was tried again. It holds: " + NAMES[0], self.attach)
-                self.assertIn(NAMES[1], text)
+                text = self.refused("Writes begun: %s; confirmed: %s. Nothing was tried again" % (", ".join(NAMES[:3]), ", ".join(NAMES[:2])), self.attach)
+                self.assert_inventory(text, NAMES[:2])
                 self.assertEqual(len(self.posts()), 3)
                 self.assertEqual(len(self.release["assets"]), 2)
 

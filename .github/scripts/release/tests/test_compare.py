@@ -1,5 +1,4 @@
 import copy
-import json
 import os
 import shutil
 import tempfile
@@ -10,7 +9,7 @@ import compare
 import package
 import test_collect
 import verify
-from common import TARGETS, Refused, sha256_file
+from common import TARGETS, Refused
 
 
 class Compare(unittest.TestCase):

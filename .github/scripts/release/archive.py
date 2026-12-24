@@ -69,7 +69,8 @@ def inspect(members):
 
 
 def read_to_the_end(archive):
-    """gzip's own checksum is behind the last member: a reader of members never gets there."""
+    """The whole stream, before anything of it is believed: gzip's own checksum is at its end, and a reader of members
+    never gets there. Without this a changed byte would show as whatever it makes of the members."""
     size = 0
     with gzip.open(archive, "rb") as z:
         while True:
@@ -80,6 +81,20 @@ def read_to_the_end(archive):
             require(size <= UNPACKED, "the archive unpacks to more than %d bytes" % UNPACKED)
 
 
+def check_end(archive, end):
+    """After the last member there are two empty blocks and nothing else. Another reader might go on and find more."""
+    with gzip.open(archive, "rb") as z:
+        z.seek(end)
+        size = 0
+        while True:
+            block = z.read(1 << 20)
+            if not block:
+                break
+            require(not block.strip(b"\0"), "the archive has something behind its end")
+            size += len(block)
+    require(size >= 1024, "the archive does not end as a tar file does")
+
+
 def unpack(archive, into):
     require(not os.path.lexists(into), "%s exists" % into)
     try:
@@ -87,6 +102,7 @@ def unpack(archive, into):
         with tarfile.open(archive, "r:gz") as t:
             members = t.getmembers()
             inspect(members)
+            check_end(archive, t.offset)
             os.mkdir(into, 0o755)
             for m in members:
                 path = os.path.join(into, m.name)

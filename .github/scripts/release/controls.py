@@ -115,12 +115,15 @@ def planted(target):
         ("a program for the other CPU", at(program, other_cpu), program + " is for "),
         ("a cut program", at(program, lambda d: d.__delitem__(slice(40, None))), "is cut short or broken"),
         ("a script in place of the program", lambda t: write_text(os.path.join(t, program), "#!/bin/sh\n"), "is no executable for"),
-        ("a path of a package manager", at(program, append(b"-I/nix/store/abc")), program + " names a place of a build machine: /nix/store/"),
-        ("a path of a home directory", at(program, append(b"-L/Users/someone")), program + " names a place of a build machine: /Users/"),
-        ("a temporary directory of a compiler on macOS", at(program, append(b"\0/var/folders/ab/c0d/T/ghc123_0/ghc_1.o\0")), program + " has a path that nobody has read: /var/folders/ab/c0d/T/ghc123_0/ghc_1.o"),
-        ("a temporary directory of a compiler on Linux", at(program, append(b"\0/tmp/ccAbCdEf.o\0/tmp/ghc123_0/ghc_1.s\0")), program + " has a path that nobody has read: /tmp/ccAbCdEf.o, /tmp/ghc123_0/ghc_1.s"),
-        ("a path of a machine in the record of the build", info("macos_minimum", "/mnt/disk/build"), package.RECORD + " has a path that nobody has read: /mnt/disk/build"),
-        ("a path of the build in a text", at(lic + "NOTICE.md", append(b"/private/tmp/x")), lic + "NOTICE.md names a place of a build machine: /private/tmp/"),
+        ("a path of a package manager", at(program, append(b"-I/nix/store/abc")), program + " names a place of a build machine: /nix"),
+        ("a path of a home directory", at(program, append(b"-L/Users/someone")), program + " names a place of a build machine: /Users"),
+        ("a temporary directory of a compiler on macOS", at(program, append(b"\0/var/folders/ab/c0d/T/ghc123_0/ghc_1.o\0")), program + " names a place of a build machine: /var/folders"),
+        ("a temporary directory of a compiler on Linux", at(program, append(b"\0/tmp/ccAbCdEf.o\0/tmp/ghc123_0/ghc_1.s\0")), program + " names a place of a build machine: /tmp/"),
+        ("a path that is on no list", at(program, append(b"\0/srv/ci/agent7/x.o\0")), program + " has a path that nobody has read: /srv/ci/agent7/x.o"),
+        ("a path of a machine in the record of the build", info("macos_minimum", "x:/mnt/disk/build"), package.RECORD + " names a place of a build machine: /mnt"),
+        ("a path of the build in a text", at(lic + "NOTICE.md", append(b"/private/tmp/x")), altered + "NOTICE.md"),
+        ("a directory that nobody expects", lambda t: os.makedirs(os.path.join(t, "lib/x86_64-linux-gnu")), "not expected in the archive: lib/, lib/x86_64-linux-gnu/"),
+        ("a hidden directory", lambda t: os.mkdir(os.path.join(t, "bin/.cache")), "not expected in the archive: bin/.cache/"),
         ("no licence text of a package", lambda t: shutil.rmtree(os.path.join(t, lic + "haskell/tls-2.1.8")), "missing from the archive: licenses/haskell/tls-2.1.8/LICENSE"),
         ("no licence text of one of GHC's libraries", remove(lic + "ghc/text-2.1.3/LICENSE"), "missing from the archive: licenses/ghc/text-2.1.3/LICENSE"),
         ("the compiler's licence in the place of a library's", lambda t: shutil.copy(os.path.join(t, lic + "ghc/rts-1.0.2/LICENSE"), os.path.join(t, lic + "ghc/text-2.1.3/LICENSE")), altered + "ghc/text-2.1.3/LICENSE"),
@@ -226,13 +229,40 @@ INPUTS = (
 )
 
 
+# How a path can stand in a program: glued to a flag, after a colon, in an address, and by itself.
+FORMS = ("-I%s/x/y", "PATH=a:%s/x", "file://%s/x.c", "%s/x")
+NEIGHBOURS = (b"\0file:///usr/share/zoneinfo/\0", b"\0a:/etc/ssl/cert.pem\0", b"\0-I/dev/null\0", b"\0dist/build/Toml/Syntax/Parser.hs\0", b"\0/shisan/etc\0")
+
+
+def places(target):
+    """One control for each root of a build machine, and the form of a path that ROOTS has to find."""
+    whole = lambda root: root.rstrip("/") if root.startswith("/") else "/made/up" + root
+    return [("a place of a build, in every form: " + root, [form % whole(root) for form in FORMS]) for root in verify.ROOTS]
+
+
+def run_places(good, target):
+    """Each form of each root is refused at the end of the real program, and paths that belong there are not. The search
+    goes by bytes and not by position, so the last part of the program is enough to stand before them."""
+    with open(os.path.join(good, verify.PROGRAM), "rb") as f:
+        f.seek(-min(os.path.getsize(f.name), 1 << 18), os.SEEK_END)
+        end = f.read()
+    system, done = target.split("-")[0], []
+    for neighbour in (b"",) + NEIGHBOURS:
+        verify.check_bytes(end + neighbour, verify.PROGRAM, system)
+    for name, planted_paths in places(target):
+        for path in planted_paths:
+            refused(name, "names a place of a build machine: ", lambda: verify.check_bytes(end + b"\0" + path.encode() + b"\0", verify.PROGRAM, system))
+        done.append(name)
+    return done
+
+
 def forgotten(target):
     """Obligations that the producer of the notices forgets: it neither writes nor expects them. (name, path)"""
     return [("forgotten by the producer: " + p, p) for p in sorted(dict(verify.REQUIRED, **(verify.REQUIRED_ON_LINUX if target.startswith("linux-") else {})))]
 
 
 def names(target):
-    return [n for n, _c, _r in planted(target)] + [n for n, _c, _r in ARCHIVES] + [n for n, _c, _r in INPUTS] + [n for n, _p in forgotten(target)]
+    return [n for n, _c, _r in planted(target)] + [n for n, _c, _r in ARCHIVES] + [n for n, _c, _r in INPUTS] + [n for n, _p in places(target)] + [n for n, _p in forgotten(target)]
 
 
 def refused(name, reason, act):
@@ -293,6 +323,7 @@ def run_controls(good, packed, out, work, scratch, target, check):
         archives = [pool.submit(in_an_archive, packed, scratch, *fault) for fault in ARCHIVES]
         done = [f.result() for f in trees + archives]
     done += [refused(name, reason, lambda: look(target, map_text, work, plan, hackage)) for name, look, reason in INPUTS]
+    done += run_places(good, target)
     done += run_forgotten(good, scratch, target)
     require(len(done) == len(set(done)) and done == names(target), "the controls did not run")
     return done
