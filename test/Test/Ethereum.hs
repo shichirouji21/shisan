@@ -83,6 +83,8 @@ exits =
       case drop 2 (parts' (found deep Nothing)) of
         [Missing (Unrecognised t)] -> assertContains "not found among the newest 20000" t
         other -> assertFailure (show other)
+      -- the ticket that was found is pending, but no exit is counted
+      notes (found deep {casks = [], tickets = [t {firstCask = -3} | t <- tickets deep]} Nothing) @?= []
   , testCase "a cask that delivers less than the cap, then one that has not come" $
       -- first cask: 150 of 250 for 275 is 165, the cap's share also 165;
       -- second: 100 for 90, below the cap's share of 110; 50 are left

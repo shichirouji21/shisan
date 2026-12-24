@@ -100,8 +100,9 @@ readEthereum fetch address principal = either (unread . Failed EthereumRpc) id <
                 -- without shares there is nothing whose value could be unknown
                 sharesHeld <- readable (number' shares)
                 value <- if sharesHeld == 0 then Right 0 else readable (number' underlying)
-                reported <- if value > dust then readable (number' epoch) else Right 0
-                if value > dust then fresh (time - beaconGenesis - 384 * reported) value else Right value
+                if value <= dust then Right value else do
+                  reported <- readable (number' epoch)
+                  current (time - beaconGenesis - 384 * reported) value
           pure (settle (onlyPool == Just pool && itsQueue == queue) own staked outstanding (readable exits))
         _ -> malformed
 
@@ -110,7 +111,7 @@ readEthereum fetch address principal = either (unread . Failed EthereumRpc) id <
     -- the pool list is well formed even when it is not the expected one
     oneElement' bytes = Just (oneElement bytes)
 
-    fresh age value
+    current age value
       | age > reportsWithin = Left (Unrecognised ("the staking pool's last report is " <> showT (age `div` 86400) <> " days old, so the staked amount is not current"))
       | otherwise = Right value
 
@@ -118,7 +119,7 @@ readEthereum fetch address principal = either (unread . Failed EthereumRpc) id <
       Position
         { parts = counted own :| stakeParts <> exitParts <> [Missing unknownPool | not expected]
         , reward = if expected then earned' else RewardUnknown unknownPool
-        , notes = ["a pending exit is counted at its highest possible amount" | Right fs <- [exits], sum (map pending fs) > 0]
+        , notes = ["a pending exit is counted at its highest possible amount" | Counted marks' _ <- exitParts, UpperBound `Set.member` marks']
         }
       where
         (stakeParts, earned') = case staked of
