@@ -1,0 +1,108 @@
+# Portable release archives
+
+How the archives of a release are made, what the checks show, and how to change an input. How a release is done with them, step by step, is in [the release procedure](../../../docs/releasing.md).
+
+| Archive | Runner | Program |
+|---|---|---|
+| `shisan-vX.Y.Z-macos-arm64.tar.gz` | `macos-15` | links libraries of macOS only |
+| `shisan-vX.Y.Z-linux-arm64.tar.gz` | `ubuntu-24.04-arm` | static, against musl |
+| `shisan-vX.Y.Z-linux-x64.tar.gz` | `ubuntu-24.04` | static, against musl |
+
+`SHA256SUMS` covers them. The list of targets is `TARGETS` in `common.py` and nowhere else: the receipts, the collection, the attachment and the public verification take it from there, and a test holds the matrices of the workflow against it. [The installation guide](../../../docs/installation.md#what-an-archive-holds) shows what is in an archive.
+
+## How they are built, and why this way
+
+- **One route for all targets.** GHC and cabal-install are the official binary distributions, by checksum. A program built by Nix does not run without its store.
+- **The Haskell packages are a locked set of sources** (`packages.lock.tsv`), at the versions and with the source checksums of the pinned nixpkgs. The lock adds what nixpkgs does not count as packages of the program: the build tools `alex`, `happy` and `hsc2hs`, and the C sources of zlib. Everything is fetched first, each file at most three times from an address. The build then runs without a network, and cabal's plan must be exactly the lock. Hackage's index is not used. `cabal.project` is for development and not read.
+- **GMP is built from its source and linked statically**, for any CPU of the architecture. GHC's distribution for macOS has a GMP of its own inside `ghc-bignum`, and the linker takes that one whatever else it is given, so `build.py` removes it from its private copy of GHC. Upstream has a GHC without GMP for one of the three targets only. The source comes from the first of four addresses that has the pinned bytes; the two mirrors are asked before the origins, which some hosted runners cannot reach.
+- **No certificates.** The program reads the system's, as `certificateFiles` in `src/Shisan/Http.hs` says.
+- **No path of the build is in the program.** Cabal writes installation directories into the module `Paths_shisan`, below the value of `CABAL_DIR`. The build gives it a name that exists nowhere, `/shisan`, and configures cabal's real directories one by one. The program takes only its version from that module and opens none of these paths.
+
+## Whose code is inside
+
+A project's code is inside the program when it is linked, when it is compiled into a library from another project's files, or when it is generated from another project's descriptions or data. `COMPONENTS.tsv` and `NOTICE.md` in each archive list these projects. They rest on three observations (`inventory.py`):
+
+1. **What was linked.** Every object in the linker's map must have a known owner, or the build ends.
+2. **What it came from.** Every package that the program depends on in cabal's plan is listed, linked or not, because GHC copies code of one package into another without a trace in the map. The plan must agree with the lock (`program` or `build`) and with `GHC_LIBRARIES` in `pins.py`.
+3. **What was read.** `WORKS` lists code and data of other projects inside those packages, with their own terms. `STATED` lists origins that a project names without other terms than its own. Both come from reading, in December 2026, every line in the sources of the locked packages, of GHC's runtime system and of its libraries that says where something was copied, ported, adapted, derived or generated from, or that names a copyright holder. `REVIEWED` ties the lists to the lock that was read: another lock ends the build until it was read as well.
+
+Two findings of that reading are easy to miss:
+
+- GHC's binary distribution has the compiler's own licence in the place of each library's. The licences here come from GHC's source (`ghc_texts.py`).
+- The package http-client contains data generated from Mozilla's Public Suffix List, which is under the MPL 2.0. The archive has the list itself. The revision was found by comparing the data with the revisions of early 2015: this one has all of its 7,330 entries, and four more below `amazonaws.com`.
+
+Where this ends: code that was copied without a word about it is not found. Snippets whose source is a public answer or an encyclopedia are not listed, nor are headers that are merely included. Alpine's packages have no pin, because Alpine keeps only the current build of each; the build ends when its musl or GCC is not of the version whose licence was read. The files `NOTICES-IN-SOURCE.txt` are made by a search and claim no completeness. All of this is an engineering reading of the licences and not legal advice.
+
+GMP is under the LGPL, which lets a user change it and link the program again. Each archive has its source, the source of everything else that is linked from source, these scripts, and `RELINKING.md`, which says how. Every build shows that it works: it links the program a second time with a GMP that announces itself, and runs it.
+
+## What is checked
+
+`check.py` unpacks the finished archive into a new place and checks only what came out of it:
+
+| Check | What it shows |
+|---|---|
+| `archive.py` | only plain files and directories, no name that leaves the directory or meets another one, an unbroken archive |
+| `verify.py` | exactly the expected files and modes; a program for this system and CPU; on Linux no loader and no library, on macOS only named system libraries, macOS 12, no code left to be found at run time, a signature that fits; no path of a build machine; every source against its pin or commit; every notice made again from those sources and compared byte for byte; and the notices that are written down in `REQUIRED`, whatever the first comparison says |
+| `controls.py` | faults planted in copies of the real archive, its files and its inventory, each refused for its own reason |
+| `runtime.py` | without a network: versions, help and errors, by a path, through a link and moved; which certificates are used; the tests of the executable from this repository, and that they fail for a stand-in |
+| the whole test suite | the program's own tests, built from the locked packages, on this target |
+| `live.py` | with the network: the program contacts nobody without certificates, does not accept a provider under another CA, and gets an answer from each of its nine hosts |
+
+Every program runs in an environment made from nothing. On Linux the archive runs in Alpine 3.23, Debian 10 and Ubuntu 16.04 without a network, and on the runner itself for the live checks.
+
+The live checks make four runs with the untouched `config.example.toml` or one coin entered by hand, at least five seconds apart. They judge the program's own words. When the program does not reach a host, `curl` asks that host once. If `curl` reaches it, the program has a defect. If not, or if the host was too slow, the check is unusable. Both fail the job, and the evidence in `live.json` says which it was. The checks say nothing about whether figures are right.
+
+"No code left to be found at run time" is there because GHC links programs on macOS so that a missing library does not stop the linker. Such a program starts and prints its version, and ends when it needs the library.
+
+The receipt of an archive has its checksum, that of every file in it, the commits, the tools, the run and attempt, and the name of every check that ran. `collect.py` takes the receipts of all targets of one attempt or none. It asks each for every check that belongs to its target, asks all for the same tests, and makes the static checks again.
+
+`compare.py` compares a release with the runs that were tested before, file by file. Two clean builds of a commit gave the same program where this was tried, but the same commit is no proof: a program that nobody tested stops the release.
+
+After a publication `published.py` installs by the documented commands. It compares what was downloaded with the kept checksums before it unpacks anything, and what was installed with the archive before it runs anything.
+
+`selftest.py` tests the scripts themselves, against stand-ins for GitHub, Docker, mise and the program where they use them. It runs first in every run.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `preflight.py` | decides what a run is for; checks versions, notes and documented commands |
+| `common.py` | the targets; checksums, commands, downloads |
+| `pins.py`, `packages.lock.tsv` | every input from outside |
+| `lock.py` | reads the lock, writes cabal's project, compares the plan |
+| `build.py` | fetches the inputs; builds the program and the tests |
+| `inventory.py`, `ghc_texts.py`, `licences/` | whose code is inside; notices |
+| `package.py`, `RELINKING.md` | puts the archive together |
+| `archive.py`, `binary.py`, `verify.py`, `controls.py`, `runtime.py`, `live.py`, `check.py` | the checks above |
+| `other-ca.pem` | a CA that signed nothing, for the checks of trust; its key does not exist any more |
+| `collect.py`, `compare.py` | the files of a release; the comparison with the tested archives |
+| `github.py` | reads a release and fills an empty draft |
+| `published.py`, `documented.py` | installs a public release by the documented commands and checks it |
+
+## Building one locally
+
+On a Mac with Apple Silicon, or on Linux with Docker. The checkout has to be clean:
+
+```sh
+SHA=$(git rev-parse HEAD)
+OUT=$(mktemp -d "${TMPDIR:-/tmp}/shisan-package.XXXXXX")
+python3 .github/scripts/release/package.py --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.0 --state candidate \
+  --downloads "$OUT/downloads" --build "$OUT/build" --dist "$OUT/dist"
+python3 .github/scripts/release/check.py --archive "$OUT"/dist/*.tar.gz --source . --source-sha "$SHA" --tooling-sha "$SHA" --tag v1.0.0 --state candidate \
+  --build "$OUT/build" --evidence "$OUT/evidence" --run '{"repository": "local", "run": 1, "attempt": 1, "mode": "build"}'
+```
+
+The last command asks the providers. With `--no-live` it does not, and writes no receipt.
+
+A failed build on a Mac leaves `/private/tmp/shisan-build` behind for reading, and the next one refuses to start while it is there. Remove it yourself when you have read it. On Linux the containers and the image of a build are removed in every case.
+
+## Changing an input
+
+- **A pin:** change its lines in `pins.py`. For a new GHC, run `ghc_texts.py` on its source, and read `BIGNUM_OWN` in `build.py` and the entries of `WORKS` and `STATED` that name GHC again.
+- **The Haskell packages:** let cabal resolve the new versions against Hackage with the pinned GHC and `zlib +bundled-c-zlib`, then write the lock from its plan and index:
+
+  ```sh
+  python3 .github/scripts/release/lock.py update dist/cache/plan.json 01-index.tar packages/hackage.haskell.org > packages.lock.tsv
+  ```
+
+  Read the sources of what changed for works of other projects, bring `WORKS` and `STATED` up to date, and only then set `REVIEWED` to the checksum of the new lock.

@@ -1,0 +1,75 @@
+import re
+import unittest
+
+import controls
+import inventory
+import pins
+import verify
+from common import TARGETS, Refused
+
+
+class Paths(unittest.TestCase):
+    def test_places_of_a_build_machine_are_found(self):
+        for text in ("/nix/store/abc-x", "x/opt/homebrew/lib", "/usr/local/Cellar/x", "/usr/local/lib/x", "/Users/somebody", "/home/runner/work", "/opt/hostedtoolcache/x", "/private/tmp/shisan-build/x", "/private/var/folders", "/build/source", "\0/build/ghc", "a b /build/x"):
+            with self.subTest(text):
+                self.assertTrue(verify.foreign_path(b"\0" * 5 + text.encode() + b"\0"))
+        self.assertEqual(verify.foreign_path(b"/build/x"), "/build/")
+
+    def test_other_paths_are_not(self):
+        for text in ("", "dist/build/Toml/Syntax/Parser.hs", "/shisan/lib/x", "/usr/lib/libSystem.B.dylib", "/etc/ssl/cert.pem", "/usr/local/share/", "~/.config/shisan", "/builds/x", "auto-build/x"):
+            with self.subTest(text):
+                self.assertIsNone(verify.foreign_path(text.encode()))
+
+
+class Map(unittest.TestCase):
+    """The owners of linked files, on small maps in the form of both linkers."""
+
+    MACOS = "# Path: x\n# Object files:\n[  0] linker synthesized\n[  1] /w/dist-program/x/Main.o\n[  2] /w/cabal/store/ghc/tls-2/lib/libHStls-2.a(A.o)\n[  3] /w/ghc/lib/x/libHSbase-4.20.2.0-c1.a(B.o)\n" \
+            "[  4] /w/gmp/lib/libgmp.a(add.o)\n[  5] /Applications/Xcode.app/SDKs/MacOSX15.5.sdk/usr/lib/libSystem.tbd\n# Sections:\n[  9] /not/a/file\n"
+    PLAN = {"install-plan": [{"id": "tls-2", "pkg-name": "tls", "pkg-version": "2.1.8"}]}
+
+    def observe(self, text):
+        return inventory.observe(text, True, "/w", self.PLAN)
+
+    def test_every_file_has_its_owner(self):
+        found = self.observe(self.MACOS)
+        self.assertEqual({k for k, _n in found}, {"own", "hackage", "ghc", "gmp", "system"})
+        inventory.check_observed(found, "macos-arm64", ["tls-2.1.8"], ["base-4.20.2.0"])
+
+    def test_a_file_without_an_owner_ends_it(self):
+        for file in ("/opt/lib/libx.a(x.o)", "/w/elsewhere/x.o", "/w/cabal/store/ghc/unknown-1/lib/libHSunknown-1.a(A.o)", "/Applications/Xcode.app/SDKs/MacOSX15.5.sdk/usr/lib/libsqlite3.tbd", "/usr/lib/libz.a"):
+            with self.subTest(file), self.assertRaises(Refused):
+                self.observe(self.MACOS.replace("# Sections:", "[  7] %s\n# Sections:" % file))
+
+    def test_what_is_not_a_map_is_not_an_empty_one(self):
+        for text in ("", "# Object files:\n", "# Object files:\n# Sections:\n", "Linker script and memory map\n"):
+            with self.subTest(text), self.assertRaises(Refused):
+                self.observe(text)
+
+
+class Tables(unittest.TestCase):
+    def test_every_work_is_required_and_every_requirement_is_a_component(self):
+        for target in TARGETS:
+            system = target.split("-")[0]
+            works = {n for n, _v, _l, _w, _t, on in inventory.WORKS if on in ("all", system)} | ({"gcc-runtime"} if system == "linux" else set())
+            required = dict(verify.REQUIRED, **(verify.REQUIRED_ON_LINUX if system == "linux" else {}))
+            self.assertEqual({p.split("/")[1] for p in required if p.startswith("works/")}, works)
+
+    def test_every_stated_origin_is_in_a_package_or_library_that_is_there(self):
+        there = {"haskell/%s-%s" % (p.name, p.version) for p in inventory.lock.read_lock() if p.use == "program"} | {"ghc/" + l for l in pins.GHC_LIBRARIES}
+        for name, _said, place in inventory.STATED:
+            self.assertIn(place, there, name)
+
+    def test_the_works_that_name_a_package_name_its_locked_version(self):
+        there = {"%s-%s" % (p.name, p.version) for p in inventory.lock.read_lock()} | set(pins.GHC_LIBRARIES) | {"ghc-" + pins.GHC_VERSION, "libffi-3.4.6"}
+        for name, version, *_rest in inventory.WORKS:
+            found = re.fullmatch(r"in (\S+)", version)
+            self.assertTrue(not found or found.group(1) in there, "%s: %s" % (name, version))
+
+    def test_the_names_of_the_controls_are_unique(self):
+        for target in TARGETS:
+            self.assertEqual(len(set(controls.names(target))), len(controls.names(target)))
+
+
+if __name__ == "__main__":
+    unittest.main()

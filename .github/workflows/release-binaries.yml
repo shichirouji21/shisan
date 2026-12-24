@@ -1,0 +1,414 @@
+# Portable release archives of Shisan: built and checked, attached to a draft, and checked again as published.
+# How a release is made with this, step by step, is in docs/releasing.md; how the archives are made and what the
+# checks show is in .github/scripts/release/README.md.
+#
+#   pull request       builds and checks the archives of its own head commit; writes nothing
+#   build              the same for the commit it is started on, or for a tag
+#   build-and-attach   the same for a tag, and puts the archives and SHA256SUMS into the tag's empty draft
+#   verify-published   installs a public release from outside on every platform; builds nothing
+#
+# No run makes a tag or a release, publishes, replaces or deletes anything. Only the jobs `draft` and `attach` can
+# write; they run the scripts of the default branch and nothing of an archive, a tag's checkout or a pull request.
+name: Portable Release Assets
+run-name: "${{ github.event_name == 'pull_request' && format('candidate {0}', github.event.pull_request.head.sha) || format('{0} {1}', inputs.action, inputs.release_tag) }}"
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do. Publishing is not among it.
+        required: true
+        type: choice
+        default: build
+        options: [build, build-and-attach, verify-published]
+      release_tag:
+        description: Existing tag vMAJOR.MINOR.PATCH (optional for build)
+        type: string
+        default: ""
+      expected_source_sha:
+        description: Full commit that the tag must name (optional for build)
+        type: string
+        default: ""
+      expected_tooling_sha:
+        description: Full commit whose scripts were reviewed; it must be the one this run starts on (optional for build)
+        type: string
+        default: ""
+      expected_manifest_sha256:
+        description: Checksum of SHA256SUMS, kept from before the publication (verify-published only)
+        type: string
+        default: ""
+      waive_age:
+        description: Rehearsal repositories only. Allow mise's age limit to be lifted if mise refuses the command without a version; it then counts as not run as written
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-assets-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || inputs.release_tag || github.sha }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  SCRIPTS: tooling/.github/scripts/release
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.decide.outputs.mode }}
+      state: ${{ steps.decide.outputs.state }}
+      source_sha: ${{ steps.decide.outputs.source_sha }}
+      source_repo: ${{ steps.decide.outputs.source_repo }}
+      tooling_sha: ${{ steps.decide.outputs.tooling_sha }}
+      tooling_repo: ${{ steps.decide.outputs.tooling_repo }}
+      waive_age: ${{ steps.decide.outputs.waive_age }}
+      release_tag: ${{ steps.source.outputs.release_tag }}
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Test the scripts
+        run: python3 -B "$SCRIPTS/selftest.py"
+      - name: Decide what this run is for
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          INPUT_ACTION: ${{ inputs.action }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          INPUT_TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
+          INPUT_MANIFEST: ${{ inputs.expected_manifest_sha256 }}
+          INPUT_WAIVE_AGE: ${{ inputs.waive_age }}
+        run: |
+          python3 -B "$SCRIPTS/preflight.py" decide > "$RUNNER_TEMP/decided"
+          tooling=$(git -C tooling rev-parse HEAD)
+          grep -qxF "tooling_sha=$tooling" "$RUNNER_TEMP/decided"
+          tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/decided"
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.decide.outputs.source_repo }}
+          ref: ${{ steps.decide.outputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - name: Check versions, notes and documented commands of the source
+        id: source
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ steps.decide.outputs.source_sha }}
+        run: |
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
+          python3 -B "$SCRIPTS/preflight.py" source source "$INPUT_TAG" > "$RUNNER_TEMP/source"
+          tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/source"
+
+  # The two jobs that can write do not go by what an earlier job says it is for: a pull request can change what a job
+  # says. They go by the event, its inputs and the branch, and run the scripts of the commit it was dispatched on.
+  draft:
+    needs: preflight
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'build-and-attach' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.preflight.result == 'success' && needs.preflight.outputs.mode == 'build-and-attach' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # GitHub shows a draft only to who may write
+    outputs:
+      id: ${{ steps.find.outputs.id }}
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Find the empty draft before anything is built for it
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$TOOLING_SHA"
+          id=$(python3 -B "$SCRIPTS/github.py" draft --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.target }})
+    needs: [preflight, draft]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.preflight.outputs.mode == 'build' || (needs.preflight.outputs.mode == 'build-and-attach' && needs.draft.result == 'success')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+      TAG: ${{ needs.preflight.outputs.release_tag }}
+      STATE: ${{ needs.preflight.outputs.state }}
+      SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+      TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
+      THIS_RUN: '{"repository": "${{ github.repository }}", "run": ${{ github.run_id }}, "attempt": ${{ github.run_attempt }}, "mode": "${{ needs.preflight.outputs.mode }}"}'
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.preflight.outputs.tooling_repo }}
+          ref: ${{ needs.preflight.outputs.tooling_sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.preflight.outputs.source_repo }}
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - name: Build and pack
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
+          host=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")
+          test "$host" = "$TARGET"
+          python3 -B "$SCRIPTS/package.py" --source source --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" --tag "$TAG" --state "$STATE" \
+            --downloads "$RUNNER_TEMP/downloads" --build "$RUNNER_TEMP/build" --dist dist
+      - name: Check the archive
+        run: |
+          python3 -B "$SCRIPTS/check.py" --archive "dist/shisan-$TAG-$TARGET.tar.gz" --source source --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" \
+            --tag "$TAG" --state "$STATE" --build "$RUNNER_TEMP/build" --evidence evidence --run "$THIS_RUN"
+      - name: Keep the build log of a failed build
+        if: failure()
+        run: |
+          mkdir -p evidence
+          cp "$RUNNER_TEMP/downloads/acquisitions.jsonl" evidence/ || true
+          cp "$RUNNER_TEMP/build/out/build.log" evidence/ || true
+      - name: Keep the evidence, also of a failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-${{ matrix.target }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Keep the archive, also one that was refused; only one that passed has a receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packaged-${{ matrix.target }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: warn
+          retention-days: 90
+
+  collect:
+    needs: [preflight, build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      manifest: ${{ steps.collect.outputs.manifest }}
+    env:
+      TAG: ${{ needs.preflight.outputs.release_tag }}
+      STATE: ${{ needs.preflight.outputs.state }}
+      SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+      TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
+      THIS_RUN: '{"repository": "${{ github.repository }}", "run": ${{ github.run_id }}, "attempt": ${{ github.run_attempt }}, "mode": "${{ needs.preflight.outputs.mode }}"}'
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.preflight.outputs.tooling_repo }}
+          ref: ${{ needs.preflight.outputs.tooling_sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Check out the source, to compare the archives with it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.preflight.outputs.source_repo }}
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - name: Get what this attempt's jobs packed, each apart
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packaged-*-${{ github.run_attempt }}
+          path: downloaded
+          merge-multiple: false
+      - name: Check the receipts and make the files of the release
+        id: collect
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
+          mkdir packed
+          for directory in downloaded/*; do
+            target=${directory#downloaded/packaged-}
+            mv "$directory" "packed/${target%-"$GITHUB_RUN_ATTEMPT"}"
+          done
+          python3 -B "$SCRIPTS/collect.py" --input packed --bundle bundle --evidence collected --source source --source-sha "$SOURCE_SHA" --tooling-sha "$TOOLING_SHA" \
+            --tag "$TAG" --state "$STATE" --run "$THIS_RUN"
+          (cd bundle && sha256sum --strict -c SHA256SUMS)
+          manifest=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+          { echo; echo "SHA256SUMS ($manifest):"; echo; sed 's/^/    /' bundle/SHA256SUMS; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the files of the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle-${{ github.run_attempt }}
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Keep the receipts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: collection-${{ github.run_attempt }}
+          path: collected/
+          if-no-files-found: error
+          retention-days: 90
+
+  attach:
+    needs: [preflight, draft, collect]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.action == 'build-and-attach' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.preflight.result == 'success' && needs.preflight.outputs.mode == 'build-and-attach' && needs.draft.result == 'success' && needs.collect.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Get the files of the release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle-${{ github.run_attempt }}
+          path: bundle
+      - name: Attach them to the draft, download them again and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          TOOLING_SHA: ${{ inputs.expected_tooling_sha }}
+          RELEASE_ID: ${{ needs.draft.outputs.id }}
+          MANIFEST: ${{ needs.collect.outputs.manifest }}
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$TOOLING_SHA"
+          manifest=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)
+          test "$manifest" = "$MANIFEST"
+          python3 -B "$SCRIPTS/github.py" attach --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --id "$RELEASE_ID" --bundle bundle
+          echo "The draft $RELEASE_ID holds the archives and SHA256SUMS. It is not published." >> "$GITHUB_STEP_SUMMARY"
+
+  public:
+    needs: preflight
+    if: needs.preflight.outputs.mode == 'verify-published'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.tooling_sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Compare the public release with the kept checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preflight.outputs.release_tag }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
+          MANIFEST: ${{ inputs.expected_manifest_sha256 }}
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          mkdir state
+          python3 -B "$SCRIPTS/published.py" look --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" --out state/release.json
+      - name: Keep the state of the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-state-${{ github.run_attempt }}
+          path: state/
+          if-no-files-found: error
+          retention-days: 90
+
+  verify:
+    name: verify (${{ matrix.target }})
+    needs: [preflight, public]
+    if: needs.preflight.outputs.mode == 'verify-published'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+      TAG: ${{ needs.preflight.outputs.release_tag }}
+      SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+      TOOLING_SHA: ${{ needs.preflight.outputs.tooling_sha }}
+      MANIFEST: ${{ inputs.expected_manifest_sha256 }}
+      WAIVE_AGE: ${{ needs.preflight.outputs.waive_age }}
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.tooling_sha }}
+          path: tooling
+          persist-credentials: false
+      - name: Check out the released source, for its documented commands
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - name: Get the state of the release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: public-state-${{ github.run_attempt }}
+          path: state
+      - name: Install by the documented commands, without a token, and check what is installed
+        run: |
+          tooling=$(git -C tooling rev-parse HEAD)
+          test "$tooling" = "$TOOLING_SHA"
+          source=$(git -C source rev-parse HEAD)
+          test "$source" = "$SOURCE_SHA"
+          host=$(python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import common; print(common.host_target())' "$SCRIPTS")
+          test "$host" = "$TARGET"
+          python3 -B "$SCRIPTS/published.py" install --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$SOURCE_SHA" --manifest "$MANIFEST" \
+            --state-of-release state/release.json --source source --tools "$RUNNER_TEMP/client" --evidence evidence ${WAIVE_AGE:+--waive-age} | tee result
+          { echo "### $TARGET"; echo; sed 's/^/    /' result; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the evidence, also of a failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-${{ matrix.target }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90

@@ -1,0 +1,268 @@
+Copyright statements in the files of GHC's runtime system and of its libraries that this program depends on, other
+than those of the University of Glasgow and the GHC team. Found by a search in the source of GHC 9.10.3; it may miss
+one, and the source is the authority: https://downloads.haskell.org/ghc/9.10.3/ghc-9.10.3-src.tar.xz
+
+(c) Tamar Christina 2018
+    rts/fs_rts.h
+Copyright (C) 2012-2023 Yann Collet
+    rts/xxhash.h
+Copyright (c) 1998.
+    rts/Adjustor.c
+Copyright (c) 1994-2002.
+    rts/Disassembler.c
+(c) Lennart Augustsson (c) The GHC Team, 1998-2000
+    rts/StgPrimFloat.c and 1 more
+own environment, like execve. The following copyright applies to
+    libraries/unix/cbits/execvpe.c
+Copyright (c) 1991 The Regents of the University of California.
+    libraries/unix/cbits/execvpe.c
+Copyright : (c) Daniel Franke 2007
+    libraries/unix/System/Posix/Semaphore.hsc and 1 more
+Copyright : (c) Volker Stolz <vs@foldr.org>
+    libraries/unix/System/Posix/Temp/PosixString.hsc and 2 more
+Copyright : (c) Volker Stolz <vs@foldr.org> 2003
+    libraries/unix/System/Posix/DynamicLinker/ByteString.hsc and 5 more
+Copyright : (c) Michael Weber <michael.weber@post.rwth-aachen.de> 2001, (c) Jeff Newbern 2003-2006, (c) Andriy Palamarchuk 2006 (c) Edward Kmett 2012
+    libraries/mtl/Control/Monad/Error/Class.hs
+Copyright : (c) Andy Gill 2001, (c) Oregon Graduate Institute of Science and Technology 2001, (c) Jeff Newbern 2003-2007, (c) Andriy Palamarchuk 2007
+    libraries/mtl/Control/Monad/Reader/Class.hs and 1 more
+Copyright : (c) The University of Glasgow 2001, (c) Jeff Newbern 2003-2007, (c) Andriy Palamarchuk 2007
+    libraries/mtl/Control/Monad/Cont/Class.hs and 1 more
+Copyright : (c) Andy Gill 2001, (c) Oregon Graduate Institute of Science and Technology, 2001
+    libraries/mtl/Control/Monad/Writer.hs and 29 more
+Copyright: (C) Koz Ross 2022, Manuel Bärenz 2021
+    libraries/mtl/Control/Monad/Accum.hs
+Copyright : (c) Andy Gill 2001, (c) Oregon Graduate Institute of Science and Technology 2001, (c) Jeff Newbern 2003-2006, (c) Andriy Palamarchuk 2006
+    libraries/mtl/Control/Monad/Identity.hs
+Copyright : (c) Michael Weber <michael.weber@post.rwth-aachen.de> 2001, (c) Jeff Newbern 2003-2006, (c) Andriy Palamarchuk 2006
+    libraries/mtl/Control/Monad/Except.hs
+Copyright: (C) Koz Ross 2022
+    libraries/mtl/Control/Monad/Select.hs
+Copyright : (C) 2014 Herbert Valerio Riedel, (C) 2011 Edward Kmett
+    libraries/base/src/Numeric/Natural.hs and 1 more
+Copyright : (c) Lennart Augustsson and Bart Massey 2013
+    libraries/base/src/Text/Printf.hs
+Copyright : (c) The FFI task force 2001
+    libraries/base/src/Foreign.hs and 20 more
+Copyright : (c) Universiteit Utrecht 2010-2011, University of Oxford 2012-2014
+    libraries/base/src/GHC/Generics.hs and 1 more
+Copyright : (c) Tamar Christina 2019
+    libraries/base/src/GHC/IOPort.hs and 5 more
+Portions obtained from hbc (c) Lennart Augusstson
+    libraries/base/src/GHC/Float.hs and 1 more
+Copyright : (C) 2014 I/O Tweag
+    libraries/base/src/GHC/StaticPtr.hs and 1 more
+Copyright : 2012 shelarcy
+    libraries/base/src/GHC/IO/Windows/Encoding.hs and 1 more
+Portions Copyright : (c) Tom Harper 2008-2009, (c) Bryan O'Sullivan 2009, (c) Duncan Coutts 2009
+    libraries/base/src/GHC/IO/Encoding/UTF32.hs and 7 more
+Copyright : (c) Daniel Fischer 2010
+    libraries/base/src/GHC/Float/ConversionUtils.hs and 3 more
+Copyright : (c) The FFI Task Force, 2000-2002
+    libraries/base/src/GHC/Ptr.hs and 1 more
+Copyright : (c) The FFI task force, 2000-2002
+    libraries/base/src/GHC/Storable.hs and 1 more
+Copyright : (c) Tamar Christina 2018
+    libraries/base/src/GHC/Event/TimeOut.hs and 4 more
+Copyright : (c) Adam Gundry 2015-2016
+    libraries/base/src/GHC/OverloadedLabels.hs and 3 more
+Copyright : (c) Sven Panne 2002-2004
+    libraries/base/src/Foreign/Marshal/Pool.hs and 1 more
+Copyright : (c) The FFI task force 2003
+    libraries/base/src/Foreign/Marshal/Safe.hs and 4 more
+Copyright : (c) Ashley Yakeley 2007
+    libraries/base/src/Control/Category.hs and 1 more
+Copyright : (C) 2015 David Luposchainsky, (C) 2015 Herbert Valerio Riedel
+    libraries/base/src/Control/Monad/Fail.hs and 1 more
+Copyright : (c) Nils Schweinsberg 2011, (c) George Giorgidze 2011 (c) University Tuebingen 2011
+    libraries/base/src/Control/Monad/Zip.hs
+Copyright : (c) Andy Gill 2001, (c) Oregon Graduate Institute of Science and Technology, 2002
+    libraries/base/src/Control/Monad/Fix.hs and 1 more
+Copyright : Conor McBride and Ross Paterson 2005
+    libraries/base/src/Control/Applicative.hs and 4 more
+Copyright : (c) Ross Paterson 2002
+    libraries/base/src/Control/Arrow.hs and 1 more
+Copyright : (C) 2011-2015 Edward Kmett, (C) 2010 Tony Morris, Oliver Taylor, Eelis van der Weegen
+    libraries/base/src/Data/List/NonEmpty.hs
+Copyright : (c) Roman Leshchinskiy 2009-2012
+    libraries/base/src/Data/Array/Byte.hs
+Copyright : (C) 2011-2015 Edward Kmett
+    libraries/base/src/Data/Semigroup.hs
+Copyright: Edward Kmett, Oleg Grenrus
+    libraries/base/src/Data/Bifoldable1.hs and 1 more
+Copyright : (C) 2011-2016 Edward Kmett
+    libraries/base/src/Data/Bifoldable.hs and 1 more
+Copyright : (c) Ashley Yakeley 2005, 2006, 2009
+    libraries/base/src/Data/Fixed.hs
+Copyright : (c) Ross Paterson 2014
+    libraries/base/src/Data/Functor/Sum.hs and 1 more
+Copyright : (c) Andy Gill 2001, (c) Oregon Graduate Institute of Science and Technology 2001
+    libraries/base/src/Data/Functor/Identity.hs and 2 more
+Copyright : (c) Ross Paterson 2010
+    libraries/base/src/Data/Functor/Compose.hs and 5 more
+Copyright : (C) 2007-2015 Edward Kmett
+    libraries/base/src/Data/Functor/Contravariant.hs
+Copyright : (c) Ross Paterson 2013
+    libraries/base/src/Data/Functor/Classes.hs and 1 more
+Copyright : Nils Anders Danielsson 2006
+    libraries/base/src/Data/Function.hs and 1 more
+Copyright : (C) 2008-2014 Edward Kmett,
+    libraries/base/src/Data/Bifunctor.hs
+Copyright : (C) 2008-2014 Edward Kmett
+    libraries/base/src/Data/Void.hs and 1 more
+Copyright : Ross Paterson 2005
+    libraries/base/src/Data/Foldable.hs and 1 more
+Copyright : (c) Habib Alamin 2017
+    libraries/base/src/System/Environment/Blank.hs and 1 more
+Copyright : (c) Sven Panne 2002-2005
+    libraries/base/src/System/Console/GetOpt.hs
+Copyright : (c) Neil Mitchell 2005-2014
+    libraries/filepath/System/FilePath.hs and 4 more
+Copyright : © 2021 Julian Ospald
+    libraries/filepath/System/OsPath.hs and 1 more
+Copyright : (c) Herbert Valerio Riedel 2014
+    libraries/integer-gmp/src/GHC/Integer/GMP/Internals.hs
+Copyright : (c) Russell O'Connor 2009
+    libraries/transformers/Data/Functor/Reverse.hs and 1 more
+Copyright : (c) Daniel Mendler 2016, (c) Andy Gill 2001, (c) Oregon Graduate Institute of Science and Technology, 2001
+    libraries/transformers/Control/Monad/Trans/Writer/CPS.hs and 1 more
+Copyright : (c) Ross Paterson 2017
+    libraries/transformers/Control/Monad/Trans/Select.hs
+Copyright : (c) 2007 Magnus Therning
+    libraries/transformers/Control/Monad/Trans/Identity.hs
+Copyright : (c) Nickolay Kudasov 2016
+    libraries/transformers/Control/Monad/Trans/Accum.hs
+Copyright : (c) 2007 Yitzak Gale, Eric Kidd
+    libraries/transformers/Control/Monad/Trans/Maybe.hs
+Copyright : (C) 2013 Ross Paterson
+    libraries/transformers/Control/Monad/Trans/Except.hs
+Copyright : (c) Ross Paterson 2012
+    libraries/transformers/Control/Monad/Signatures.hs
+Copyright : (c) Paolo Martini 2007
+    libraries/parsec/src/Text/ParserCombinators/Parsec/Language.hs and 12 more
+Copyright : (c) Daan Leijen 1999-2001, (c) Paolo Martini 2007
+    libraries/parsec/src/Text/Parsec/Char.hs and 9 more
+Copyright : (c) Antoine Latter 2011
+    libraries/parsec/src/Text/Parsec/Text/Lazy.hs and 1 more
+Copyright (c) 2014, Herbert Valerio Riedel <hvr@gnu.org>
+    libraries/ghc-bignum/cbits/gmp_wrappers.c
+Copyright : (c) Sylvain Henry 2019, (c) Herbert Valerio Riedel 2014
+    libraries/ghc-bignum/src/GHC/Num/Integer.hs
+Copyright : (C) Edward Kmett 2013-2015, (c) Google Inc. 2012
+    libraries/exceptions/src/Control/Monad/Catch.hs and 1 more
+Copyright : (c) Duncan Coutts 2012-2013, Julian Ospald 2022
+    libraries/os-string/System/OsString/Data/ByteString/Short.hs and 2 more
+Copyright : © 2022 Julian Ospald
+    libraries/os-string/System/OsString/Data/ByteString/Short/Internal.hs and 1 more
+(c) Ben Gamari 2021
+    libraries/process/cbits/posix/find_executable.c
+Copyright (c) Koz Ross 2021
+    libraries/bytestring/cbits/is-valid-utf8.c and 1 more
+Copyright (c) 2003 David Roundy
+    libraries/bytestring/cbits/fpstring.c
+Copyright (c) 2005-6 Don Stewart
+    libraries/bytestring/cbits/fpstring.c
+Copyright : (c) The University of Glasgow 2001, (c) David Roundy 2003-2005, (c) Simon Marlow 2005, (c) Bjorn Bringert 2006, (c) Don Stewart 2005-2008, (c) Duncan Coutts 2006-2013
+    libraries/bytestring/Data/ByteString.hs
+Copyright : (c) 2010 Jasper Van der Jeugt (c) 2010-2011 Simon Meier
+    libraries/bytestring/Data/ByteString/Builder/Extra.hs
+Copyright : (c) Lawrence Wu 2021
+    libraries/bytestring/Data/ByteString/Builder/RealFloat/F2S.hs and 4 more
+Copyright : 2010-2011 Simon Meier, 2010 Jasper van der Jeugt
+    libraries/bytestring/Data/ByteString/Builder/Prim/Internal.hs
+Copyright : (c) 2010 Simon Meier
+    libraries/bytestring/Data/ByteString/Builder/Prim/Internal/Floating.hs
+Copyright : (c) 2011 Simon Meier
+    libraries/bytestring/Data/ByteString/Builder/Prim/Internal/Base16.hs
+Copyright : (c) 2010 Jasper Van der Jeugt (c) 2010 - 2011 Simon Meier
+    libraries/bytestring/Data/ByteString/Builder/Prim/ASCII.hs and 1 more
+Copyright : (c) 2010-2011 Simon Meier
+    libraries/bytestring/Data/ByteString/Builder/Prim/Binary.hs
+Copyright : (c) 2010 - 2011 Simon Meier
+    libraries/bytestring/Data/ByteString/Builder/Internal.hs and 1 more
+Copyright : (c) 2010-2011 Simon Meier (c) 2010 Jasper van der Jeugt
+    libraries/bytestring/Data/ByteString/Builder/Prim.hs
+in blaze-textual (c) 2011 MailRank, Inc. Bryan O'Sullivan
+    libraries/bytestring/Data/ByteString/Builder/ASCII.hs
+Copyright : (c) Don Stewart 2006 (c) Duncan Coutts 2006-2011
+    libraries/bytestring/Data/ByteString/Lazy.hs
+Copyright : (c) Matthew Craven 2023-2024
+    libraries/bytestring/Data/ByteString/Utils/UnalignedAccess.hs
+Copyright : (c) Don Stewart 2006-2008 (c) Duncan Coutts 2006-2011
+    libraries/bytestring/Data/ByteString/Lazy/Internal.hs and 3 more
+Copyright : (c) Don Stewart 2006-2008 (c) Duncan Coutts 2006-2012
+    libraries/bytestring/Data/ByteString/Internal.hs and 1 more
+Copyright : (c) 2020 Composewell Technologies and Contributors
+    libraries/ghc-internal/src/GHC/Internal/Unicode/Char/UnicodeData/GeneralCategory.hs and 5 more
+Copyright : (c) 2020 Andrew Lelechenko (c) 2020 Composewell Technologies
+    libraries/ghc-internal/src/GHC/Internal/Unicode/Bits.hs
+Copyright : (C) 2016 I/O Tweag
+    libraries/ghc-internal/src/GHC/Internal/StaticPtr/Internal.hs
+// (c) The FFI task force, 2000
+    libraries/ghc-internal/include/CTypes.h
+(c) Tamar Christina, 2019.
+    libraries/ghc-internal/include/winio_structs.h
+written by Colin Plumb in 1993, no copyright is claimed.
+    libraries/ghc-internal/cbits/md5.c
+This code is in the public domain; do with it what you wish.
+    libraries/ghc-internal/cbits/md5.c
+Copyright (c) 2021 Andrew Lelechenko <andrew.lelechenko@gmail.com>
+    libraries/text/cbits/measure_off.c and 4 more
+Copyright : (c) Bryan O'Sullivan 2009
+    libraries/text/src/Data/Text/Encoding/Error.hs and 1 more
+Copyright : (c) 2009, 2010 Bryan O'Sullivan, (c) 2009 Simon Marlow
+    libraries/text/src/Data/Text/IO.hs and 2 more
+Copyright : (c) 2009, 2010 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Lazy/Encoding.hs and 5 more
+Copyright : (c) 2013 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Lazy/Internal.hs
+Copyright : (c) 2013 Bryan O'Sullivan (c) 2010 Johan Tibell
+    libraries/text/src/Data/Text/Lazy/Builder.hs and 1 more
+Copyright: (c) 2013 Bryan O'Sullivan (c) 2011 MailRank, Inc.
+    libraries/text/src/Data/Text/Lazy/Builder/Int.hs
+Copyright : (c) 2010, 2011 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Lazy/Read.hs and 1 more
+Copyright : (c) 2009, 2010, 2011 Bryan O'Sullivan, (c) 2009 Duncan Coutts, (c) 2008, 2009 Tom Harper (c) 2021 Andrew Lelechenko
+    libraries/text/src/Data/Text/Encoding.hs
+Copyright : (c) 2008, 2009 Tom Harper, (c) 2009, 2010 Bryan O'Sullivan, (c) 2009 Duncan Coutts
+    libraries/text/src/Data/Text/Internal.hs and 3 more
+Copyright : (c) 2009, 2010, 2011 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Array.hs and 2 more
+Copyright : (c) Tom Harper 2008-2009, (c) Bryan O'Sullivan 2009-2010, (c) Duncan Coutts 2009
+    libraries/text/src/Data/Text/Internal/Fusion.hs
+Copyright : (c) Roman Leshchinskiy 2008, (c) Bryan O'Sullivan 2009
+    libraries/text/src/Data/Text/Internal/Fusion/Size.hs
+Copyright : (c) Tom Harper 2008-2009, (c) Bryan O'Sullivan 2009, (c) Duncan Coutts 2009, (c) Jasper Van der Jeugt 2011
+    libraries/text/src/Data/Text/Internal/Fusion/Types.hs and 1 more
+Copyright : (c) Bryan O'Sullivan 2009, 2012
+    libraries/text/src/Data/Text/Internal/Fusion/Common.hs
+Copyright : (c) 2008, 2009 Tom Harper, (c) 2009 Bryan O'Sullivan, (c) 2009 Duncan Coutts
+    libraries/text/src/Data/Text/Internal/Encoding/Utf16.hs
+Copyright : (c) 2008, 2009 Tom Harper, (c) 2009, 2010 Bryan O'Sullivan, (c) 2009 Duncan Coutts (c) 2021 Andrew Lelechenko
+    libraries/text/src/Data/Text/Internal/Encoding/Utf8.hs
+Copyright : (c) Tom Harper 2008-2009, (c) Bryan O'Sullivan 2009, (c) Duncan Coutts 2009
+    libraries/text/src/Data/Text/Internal/Encoding/Fusion.hs
+Copyright : (c) 2011 MailRank, Inc.
+    libraries/text/src/Data/Text/Internal/Builder/Functions.hs
+Copyright: (c) 2013 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Internal/Builder/Int/Digits.hs
+Copyright : (c) 2011 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Internal/Private.hs
+Copyright : (c) 2014 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Internal/Read.hs
+Copyright : (c) 2009, 2010, 2012 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Lazy.hs
+Copyright : (c) 2009-2015 Bryan O'Sullivan
+    libraries/text/src/Data/Text/Show.hs
+Copyright : (c) 2009, 2010, 2011, 2012 Bryan O'Sullivan, (c) 2009 Duncan Coutts, (c) 2008, 2009 Tom Harper (c) 2021 Andrew Lelechenko
+    libraries/text/src/Data/Text.hs
+Copyright : (c) Lennart Augustsson 2014
+    libraries/pretty/src/Text/PrettyPrint/HughesPJClass.hs
+Copyright : (c) Trevor Elliott <revor@galois.com> 2015
+    libraries/pretty/src/Text/PrettyPrint/Annotated/HughesPJ.hs and 2 more
+Copyright : Lennart Kolmodin
+    libraries/binary/src/Data/Binary/Get.hs and 3 more
+Copyright : Lennart Kolmodin, Ross Paterson
+    libraries/binary/src/Data/Binary/Builder.hs
+Copyright : Bryan O'Sullivan
+    libraries/binary/src/Data/Binary/Generic.hs
